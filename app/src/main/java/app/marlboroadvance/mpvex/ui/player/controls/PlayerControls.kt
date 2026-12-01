@@ -202,6 +202,22 @@ fun PlayerControls(
   val bottomLeftControlsPref by appearancePreferences.bottomLeftControls.collectAsState()
   val portraitBottomControlsPref by appearancePreferences.portraitBottomControls.collectAsState()
 
+  // 独立锁图标的显隐由对应角的配置驱动；用独立 usedButtons 解析，避免其它角先占用导致误判
+  val bottomLeftHasLock =
+    remember(bottomLeftControlsPref) {
+      appearancePreferences.parseButtons(
+        bottomLeftControlsPref,
+        mutableSetOf(),
+      ).contains(app.marlboroadvance.mpvex.preferences.PlayerButton.LOCK_CONTROLS)
+    }
+  val portraitBottomHasLock =
+    remember(portraitBottomControlsPref) {
+      appearancePreferences.parseButtons(
+        portraitBottomControlsPref,
+        mutableSetOf(),
+      ).contains(app.marlboroadvance.mpvex.preferences.PlayerButton.LOCK_CONTROLS)
+    }
+
   val (topRightButtons, bottomRightButtons, bottomLeftButtons) =
     remember(
       topRightControlsPref,
@@ -491,16 +507,18 @@ fun PlayerControls(
             else -> {}
           }
         }
-        // 锁按钮常驻同一位置：只随 controlsShown 显隐，显隐瞬时无动画做到跟手；
-        // 锁定状态仅由自绘图标内部 spring 动画切换形态，图标本身不淡入淡出、不换位置
+        // 锁按钮：横屏显隐由左下角配置驱动、竖屏由竖屏底部配置驱动；
+        // 显隐瞬时无动画做到跟手；锁定状态仅由自绘图标内部 spring 动画切换形态
         AnimatedVisibility(
-          visible = controlsShown,
+          visible =
+            controlsShown &&
+              (if (isPortrait) portraitBottomHasLock else bottomLeftHasLock),
           enter = EnterTransition.None,
           exit = ExitTransition.None,
           modifier =
             Modifier.constrainAs(unlockControlsButton) {
-              // 与未锁定时的锁按钮保持在同一区域：竖屏底部居中、横屏左下
-              bottom.linkTo(parent.bottom, if (isPortrait) 80.dp else 72.dp)
+              // 与未锁定时的锁按钮保持在同一区域：竖屏底部居中、横屏左下；上移 32dp 避开按钮组与挖孔
+              bottom.linkTo(parent.bottom, if (isPortrait) 112.dp else 104.dp)
               start.linkTo(parent.start, spacing.medium)
               if (isPortrait) {
                 end.linkTo(parent.end, spacing.medium)

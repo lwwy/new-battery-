@@ -219,7 +219,14 @@ data class ControlLayoutEditorScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            val availableButtons = allPlayerButtons.filter { it !in selectedButtons }
+            // 锁入口只在左下角(横屏)和竖屏底部(竖屏)提供；右上/右下不提供
+            val hideLockEntry =
+              region == ControlRegion.TOP_RIGHT || region == ControlRegion.BOTTOM_RIGHT
+            val availableButtons =
+              allPlayerButtons.filter { button ->
+                button !in selectedButtons &&
+                  (!hideLockEntry || button != PlayerButton.LOCK_CONTROLS)
+              }
             availableButtons.forEach { button ->
               val isEnabled = button !in disabledButtons
               PlayerButtonChip(
