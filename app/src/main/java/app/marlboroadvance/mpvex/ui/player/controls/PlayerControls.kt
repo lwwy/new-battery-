@@ -3,10 +3,11 @@ package app.marlboroadvance.mpvex.ui.player.controls
 import android.content.res.Configuration.ORIENTATION_PORTRAIT
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -31,7 +32,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -57,7 +58,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Shadow
@@ -85,6 +85,7 @@ import app.marlboroadvance.mpvex.ui.player.PlayerActivity
 import app.marlboroadvance.mpvex.ui.player.PlayerUpdates
 import app.marlboroadvance.mpvex.ui.player.PlayerViewModel
 import app.marlboroadvance.mpvex.ui.player.Sheets
+import app.marlboroadvance.mpvex.ui.player.controls.components.AnimatedLockIcon
 import app.marlboroadvance.mpvex.ui.player.controls.components.BrightnessSlider
 import app.marlboroadvance.mpvex.ui.player.controls.components.CompactSpeedIndicator
 import app.marlboroadvance.mpvex.ui.player.controls.components.ControlsButton
@@ -211,12 +212,16 @@ fun PlayerControls(
       val topR = appearancePreferences.parseButtons(topRightControlsPref, usedButtons)
       val bottomR = appearancePreferences.parseButtons(bottomRightControlsPref, usedButtons)
       val bottomL = appearancePreferences.parseButtons(bottomLeftControlsPref, usedButtons)
-      listOf(topR, bottomR, bottomL)
+      // 锁按钮改为独立常驻组件，从普通按钮组中移除，避免重复显示
+      listOf(topR, bottomR, bottomL).map { list ->
+        list.filter { it != app.marlboroadvance.mpvex.preferences.PlayerButton.LOCK_CONTROLS }
+      }
     }
 
   val portraitBottomButtons =
     remember(portraitBottomControlsPref) {
       appearancePreferences.parseButtons(portraitBottomControlsPref, mutableSetOf())
+        .filter { it != app.marlboroadvance.mpvex.preferences.PlayerButton.LOCK_CONTROLS }
     }
 
   LaunchedEffect(
@@ -225,17 +230,11 @@ fun PlayerControls(
     isSeeking,
     resetControlsTimestamp,
   ) {
-    if (controlsShown && paused == false && !isSeeking) {
+    if (controlsShown && !isSeeking) {
       delay(playerTimeToDisappear.toLong())
       viewModel.hideControls()
     }
   }
-
-  val transparentOverlay by animateFloatAsState(
-    if (controlsShown && !areControlsLocked) .8f else 0f,
-    animationSpec = playerControlsExitAnimationSpec(),
-    label = "controls_transparent_overlay",
-  )
 
   GestureHandler(
     viewModel = viewModel,
@@ -258,18 +257,7 @@ fun PlayerControls(
       }
 
       ConstraintLayout(
-        modifier =
-          modifier
-            .fillMaxSize()
-            .background(
-              Brush.verticalGradient(
-                Pair(0f, Color.Black),
-                Pair(.2f, Color.Transparent),
-                Pair(.7f, Color.Transparent),
-                Pair(1f, Color.Black),
-              ),
-              alpha = transparentOverlay,
-            ),
+        modifier = modifier.fillMaxSize(),
       ) {
         val (topLeftControls, topRightControls) = createRefs()
         val (volumeSlider, brightnessSlider) = createRefs()
@@ -503,20 +491,40 @@ fun PlayerControls(
             else -> {}
           }
         }
+        // 锁按钮常驻同一位置：只随 controlsShown 显隐，显隐瞬时无动画做到跟手；
+        // 锁定状态仅由自绘图标内部 spring 动画切换形态，图标本身不淡入淡出、不换位置
         AnimatedVisibility(
-          visible = controlsShown && areControlsLocked,
-          enter = fadeIn(),
-          exit = fadeOut(),
+          visible = controlsShown,
+          enter = EnterTransition.None,
+          exit = ExitTransition.None,
           modifier =
             Modifier.constrainAs(unlockControlsButton) {
-              top.linkTo(parent.top, spacing.medium)
+              // 与未锁定时的锁按钮保持在同一区域：竖屏底部居中、横屏左下
+              bottom.linkTo(parent.bottom, if (isPortrait) 80.dp else 72.dp)
               start.linkTo(parent.start, spacing.medium)
+              if (isPortrait) {
+                end.linkTo(parent.end, spacing.medium)
+              }
             },
         ) {
           ControlsButton(
-            Icons.Filled.Lock,
-            onClick = { viewModel.unlockControls() },
+            Icons.Default.LockOpen,
+            onClick = {
+              if (areControlsLocked) viewModel.unlockControls() else viewModel.lockControls()
+            },
             color = if (hideBackground) controlColor else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(if (isPortrait) 44.dp else 42.dp),
+            iconSize = 20.dp,
+            iconPadding = 0.dp,
+            noBackground = true,
+            rippleEnabled = false,
+            customContent = {
+              AnimatedLockIcon(
+                locked = areControlsLocked,
+                color = if (hideBackground) controlColor else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(20.dp),
+              )
+            },
           )
         }
 
@@ -562,13 +570,6 @@ fun PlayerControls(
             }
 
             controlsShown && !areControlsLocked -> {
-              val buttonShadow =
-                Brush.radialGradient(
-                  0.0f to Color.Black.copy(alpha = 0.3f),
-                  0.7f to Color.Transparent,
-                  1.0f to Color.Transparent,
-                )
-
               if (playlistMode && viewModel.hasPlaylistSupport()) {
                 androidx.compose.foundation.layout.Row(
                   horizontalArrangement = Arrangement.spacedBy(24.dp),
@@ -585,19 +586,13 @@ fun PlayerControls(
                             resetControlsTimestamp = System.currentTimeMillis()
                             if (viewModel.hasPrevious()) viewModel.playPrevious()
                           },
-                        ).then(
-                          if (hideBackground) {
-                            Modifier.background(brush = buttonShadow, shape = CircleShape)
-                          } else {
-                            Modifier
-                          },
                         ),
                     shape = CircleShape,
                     color =
-                      if (!hideBackground) {
-                        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f)
+                      if (hideBackground) {
+                        Color.Black.copy(alpha = 0.42f)
                       } else {
-                        Color.Transparent
+                        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f)
                       },
                     contentColor = MaterialTheme.colorScheme.onSurface,
                     tonalElevation = 0.dp,
@@ -637,20 +632,13 @@ fun PlayerControls(
                         .clickable(interaction, ripple(), onClick = {
                           resetControlsTimestamp = System.currentTimeMillis()
                           viewModel.pauseUnpause()
-                        })
-                        .then(
-                          if (hideBackground) {
-                            Modifier.background(brush = buttonShadow, shape = CircleShape)
-                          } else {
-                            Modifier
-                          },
-                        ),
+                        }),
                     shape = CircleShape,
                     color =
-                      if (!hideBackground) {
-                        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f)
+                      if (hideBackground) {
+                        Color.Black.copy(alpha = 0.42f)
                       } else {
-                        Color.Transparent
+                        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f)
                       },
                     contentColor = if (hideBackground) controlColor else MaterialTheme.colorScheme.onSurface,
                     tonalElevation = 0.dp,
@@ -684,19 +672,13 @@ fun PlayerControls(
                             resetControlsTimestamp = System.currentTimeMillis()
                             if (viewModel.hasNext()) viewModel.playNext()
                           },
-                        ).then(
-                          if (hideBackground) {
-                            Modifier.background(brush = buttonShadow, shape = CircleShape)
-                          } else {
-                            Modifier
-                          },
                         ),
                     shape = CircleShape,
                     color =
-                      if (!hideBackground) {
-                        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f)
+                      if (hideBackground) {
+                        Color.Black.copy(alpha = 0.42f)
                       } else {
-                        Color.Transparent
+                        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f)
                       },
                     contentColor = MaterialTheme.colorScheme.onSurface,
                     tonalElevation = 0.dp,
@@ -737,20 +719,13 @@ fun PlayerControls(
                       .clickable(interaction, ripple(), onClick = {
                         resetControlsTimestamp = System.currentTimeMillis()
                         viewModel.pauseUnpause()
-                      })
-                      .then(
-                        if (hideBackground) {
-                          Modifier.background(brush = buttonShadow, shape = CircleShape)
-                        } else {
-                          Modifier
-                        },
-                      ),
+                      }),
                   shape = CircleShape,
                   color =
-                    if (!hideBackground) {
-                      MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f)
+                    if (hideBackground) {
+                      Color.Black.copy(alpha = 0.42f)
                     } else {
-                      Color.Transparent
+                      MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f)
                     },
                   contentColor = if (hideBackground) controlColor else MaterialTheme.colorScheme.onSurface,
                   tonalElevation = 0.dp,

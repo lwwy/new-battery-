@@ -111,6 +111,8 @@ fun GestureHandler(
   var lastSeekRegion by remember { mutableStateOf<String?>(null) }
   var lastSeekTime by remember { mutableStateOf<Long?>(null) }
   val multiTapContinueWindow = 650L
+  // 记录本次按下是否由 onPress 立即呼出了控件，避免 onTap 里重复 toggle 导致刚显示又被隐藏
+  var controlsShownByPress by remember { mutableStateOf(false) }
 
   Box(
     modifier = modifier
@@ -125,12 +127,16 @@ fun GestureHandler(
             val leftBoundary = size.width * seekAreaFraction
             val rightBoundary = size.width * (1f - seekAreaFraction)
             val isCenterTap = it.x > leftBoundary && it.x < rightBoundary
-            
-            if (useSingleTapForCenter && isCenterTap) {
+
+            if (areControlsLocked) {
+              // 锁定态点击只由 onPress 切换锁的显隐，不触发播放/暂停等动作
+            } else if (useSingleTapForCenter && isCenterTap) {
               viewModel.handleCenterSingleTap()
-            } else {
+            } else if (!controlsShownByPress) {
+              // 按下时控件已显示（未被 onPress 立即呼出），抬起时按传统 toggle 隐藏
               if (controlsShown) viewModel.hideControls() else viewModel.showControls()
             }
+            controlsShownByPress = false
           },
           onDoubleTap = {
             if (areControlsLocked || isDoubleTapSeeking) return@detectTapGestures
@@ -167,6 +173,16 @@ fun GestureHandler(
           onPress = {
             if (panelShown != Panels.None && !allowGesturesInPanels) {
               viewModel.panelShown.update { Panels.None }
+            }
+
+            // 手指按下即切换控件显隐，无需等待 onTap 的双击判定，做到跟手
+            // 锁定态同样处理：点击屏幕只切换锁按钮的显隐（锁定时其它控件本就隐藏），
+            // 用 StateFlow 实时值，避免闭包捕获的 controlsShown 滞后
+            controlsShownByPress = true
+            if (viewModel.controlsShown.value) {
+              viewModel.hideControls()
+            } else {
+              viewModel.showControls()
             }
 
             val now = System.currentTimeMillis()

@@ -60,7 +60,7 @@ android {
       initWith(getByName("release"))
 
       signingConfig = signingConfigs["debug"]
-      applicationIdSuffix = ".preview"
+      applicationIdSuffix = ".test123"
       versionNameSuffix = "-${getCommitCount()}"
     }
     named("debug") {
