@@ -507,21 +507,27 @@ fun PlayerControls(
             else -> {}
           }
         }
-        // 锁按钮：横屏显隐由左下角配置驱动、竖屏由竖屏底部配置驱动；
-        // 显隐瞬时无动画做到跟手；锁定状态仅由自绘图标内部 spring 动画切换形态
+        // 锁图标跟随 controlsShown 显隐（自动隐藏 / 点屏幕都能隐藏）；
+        // 锁定态 areControlsLocked 作为「必定显示」的充分条件放进 && 内，
+        // 既保证任何时候都能点它解锁退出，又不至于恒真导致无法隐藏
         AnimatedVisibility(
           visible =
             controlsShown &&
-              (if (isPortrait) portraitBottomHasLock else bottomLeftHasLock),
+              (areControlsLocked || (if (isPortrait) portraitBottomHasLock else bottomLeftHasLock)),
           enter = EnterTransition.None,
           exit = ExitTransition.None,
           modifier =
             Modifier.constrainAs(unlockControlsButton) {
-              // 与未锁定时的锁按钮保持在同一区域：竖屏底部居中、横屏左下；上移 32dp 避开按钮组与挖孔
-              bottom.linkTo(parent.bottom, if (isPortrait) 112.dp else 104.dp)
               start.linkTo(parent.start, spacing.medium)
               if (isPortrait) {
+                // 竖屏保持底部居中原位，与竖屏底部按钮组错开
+                bottom.linkTo(parent.bottom, 80.dp)
                 end.linkTo(parent.end, spacing.medium)
+              } else {
+                // 横屏：锁定态与未锁定态共用同一个固定锚点（seekbar 高 48dp + 底距 12dp，
+                // 原未锁定位置 = parent.bottom - 75dp），切换锁定不跳变；
+                // 以锁身（非锁梁）为视觉中心再上移 2dp → 统一 77dp，与右下角图标对齐。
+                bottom.linkTo(parent.bottom, 77.dp)
               }
             },
         ) {
@@ -982,7 +988,8 @@ fun PlayerControls(
             },
         ) {
           BottomLeftPlayerControlsLandscape(
-            buttons = bottomLeftButtons,
+            // 左下角专供锁开关，不再渲染其它图标（锁由独立组件在 seekbar 上方绘制）
+            buttons = emptyList(),
             chapters = chapters,
             currentChapter = currentChapter,
             isSpeedNonOne = isSpeedNonOne,

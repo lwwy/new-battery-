@@ -135,6 +135,14 @@ data class ControlLayoutEditorScreen(
             } catch (_: Exception) {
               null
             }
+          }
+          // 左下角专供锁开关：清掉历史配置里的其它图标
+          .let { buttons ->
+            if (region == ControlRegion.BOTTOM_LEFT) {
+              buttons.filter { it == PlayerButton.LOCK_CONTROLS }
+            } else {
+              buttons
+            }
           },
       )
     }
@@ -219,13 +227,16 @@ data class ControlLayoutEditorScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            // 锁入口只在左下角(横屏)和竖屏底部(竖屏)提供；右上/右下不提供
-            val hideLockEntry =
-              region == ControlRegion.TOP_RIGHT || region == ControlRegion.BOTTOM_RIGHT
+            // 左下角只提供锁开关；右上/右下不提供锁入口；竖屏底部保持全部按钮可选
             val availableButtons =
               allPlayerButtons.filter { button ->
                 button !in selectedButtons &&
-                  (!hideLockEntry || button != PlayerButton.LOCK_CONTROLS)
+                  when (region) {
+                    ControlRegion.BOTTOM_LEFT -> button == PlayerButton.LOCK_CONTROLS
+                    ControlRegion.TOP_RIGHT, ControlRegion.BOTTOM_RIGHT ->
+                      button != PlayerButton.LOCK_CONTROLS
+                    ControlRegion.PORTRAIT_BOTTOM -> true
+                  }
               }
             availableButtons.forEach { button ->
               val isEnabled = button !in disabledButtons

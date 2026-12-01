@@ -8,6 +8,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.DisplayMetrics
+import android.util.Log
 import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import androidx.core.view.WindowInsetsCompat
@@ -15,6 +16,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.CreationExtras
+import app.marlboroadvance.mpvex.BuildConfig
 import app.marlboroadvance.mpvex.R
 import app.marlboroadvance.mpvex.preferences.AudioPreferences
 import app.marlboroadvance.mpvex.preferences.GesturePreferences
@@ -187,6 +189,12 @@ class PlayerViewModel(
 
   init {
     // Track selection is now handled by TrackSelector in PlayerActivity
+    // 版本信息日志：每次打开播放器打印，便于排查是哪个构建包
+    Log.i(
+      CTL_TAG,
+      "PlayerViewModel ready | version=${BuildConfig.VERSION_NAME} build=${BuildConfig.BUILD_NUMBER} " +
+        "git=${BuildConfig.GIT_SHA} commits=${BuildConfig.GIT_COUNT}",
+    )
   }
 
   // Cached values
@@ -201,6 +209,7 @@ class PlayerViewModel(
   private var seekCoalesceJob: Job? = null
 
   private companion object {
+    const val CTL_TAG = "PlayerCtl" // logcat 筛选：adb logcat -s PlayerCtl
     const val SEEK_COALESCE_DELAY_MS = 60L
     val VALID_SUBTITLE_EXTENSIONS =
       setOf("srt", "ass", "ssa", "sub", "idx", "vtt", "sup", "txt", "pgs")
@@ -381,17 +390,22 @@ class PlayerViewModel(
 // ==================== UI Control ====================
 
   fun showControls() {
-    if (sheetShown.value != Sheets.None || panelShown.value != Panels.None) return
+    if (sheetShown.value != Sheets.None || panelShown.value != Panels.None) {
+      Log.d(CTL_TAG, "showControls SKIP (sheet=${sheetShown.value}, panel=${panelShown.value}) build=${BuildConfig.BUILD_NUMBER}")
+      return
+    }
     if (showStatusBar) {
       host.windowInsetsController.show(WindowInsetsCompat.Type.statusBars())
       host.windowInsetsController.isAppearanceLightStatusBars = false
     }
     _controlsShown.value = true
+    Log.d(CTL_TAG, "showControls -> controlsShown=true locked=${_areControlsLocked.value} build=${BuildConfig.BUILD_NUMBER}")
   }
 
   fun hideControls() {
     host.windowInsetsController.hide(WindowInsetsCompat.Type.statusBars())
     _controlsShown.value = false
+    Log.d(CTL_TAG, "hideControls -> controlsShown=false locked=${_areControlsLocked.value} build=${BuildConfig.BUILD_NUMBER}")
   }
 
   fun showSeekBar() {
@@ -406,10 +420,12 @@ class PlayerViewModel(
 
   fun lockControls() {
     _areControlsLocked.value = true
+    Log.d(CTL_TAG, "lockControls -> locked=true controlsShown=${_controlsShown.value} build=${BuildConfig.BUILD_NUMBER}")
   }
 
   fun unlockControls() {
     _areControlsLocked.value = false
+    Log.d(CTL_TAG, "unlockControls -> locked=false controlsShown=${_controlsShown.value} build=${BuildConfig.BUILD_NUMBER}")
   }
 
 // ==================== Seeking ====================
