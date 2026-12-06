@@ -90,6 +90,50 @@ object MediaUtils {
   }
 
   /**
+   * Play a list of videos as an ordered playlist, starting from [startVideo].
+   *
+   * This is the single source of truth for building a playback queue from a
+   * browser list. Callers MUST pass the list in the exact order currently shown
+   * in the UI (i.e. already sorted by [app.marlboroadvance.mpvex.utils.sort.SortUtils]).
+   * As a result, "next"/"previous" and repeat-all follow the same order the
+   * user sees, no matter whether they sorted by title, date, size or duration.
+   *
+   * Special cases:
+   * - Empty list: no-op.
+   * - Single item: delegates to [playFile] (no playlist extras).
+   * - [startVideo] not found by id/path/uri: falls back to index 0.
+   *
+   * @param videos Videos in their final display (sorted) order.
+   * @param startVideo The video the user tapped; playback begins here.
+   * @param launchSource Analytics identifier forwarded to the player.
+   */
+  fun playVideos(
+    context: Context,
+    videos: List<Video>,
+    startVideo: Video,
+    launchSource: String? = "playlist",
+  ) {
+    if (videos.isEmpty()) return
+    if (videos.size == 1) {
+      playFile(videos.first(), context, launchSource)
+      return
+    }
+
+    val startIndex =
+      videos.indexOfFirst {
+        it.id == startVideo.id || it.path == startVideo.path || it.uri == startVideo.uri
+      }.let { if (it >= 0) it else 0 }
+
+    val intent = Intent(Intent.ACTION_VIEW, videos[startIndex].uri)
+    intent.setClass(context, PlayerActivity::class.java)
+    intent.putExtra("internal_launch", true)
+    intent.putParcelableArrayListExtra("playlist", ArrayList(videos.map { it.uri }))
+    intent.putExtra("playlist_index", startIndex)
+    launchSource?.let { intent.putExtra("launch_source", it) }
+    context.startActivity(intent)
+  }
+
+  /**
    * @deprecated Use RecentlyPlayedOps.getLastPlayed() directly
    */
   @Deprecated(

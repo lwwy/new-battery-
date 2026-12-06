@@ -40,6 +40,7 @@ import app.marlboroadvance.mpvex.databinding.PlayerLayoutBinding
 import app.marlboroadvance.mpvex.domain.playbackstate.repository.PlaybackStateRepository
 import app.marlboroadvance.mpvex.preferences.AdvancedPreferences
 import app.marlboroadvance.mpvex.preferences.AudioPreferences
+import app.marlboroadvance.mpvex.preferences.BrowserPreferences
 import app.marlboroadvance.mpvex.preferences.PlayerPreferences
 import app.marlboroadvance.mpvex.preferences.SubtitlesPreferences
 import app.marlboroadvance.mpvex.ui.player.controls.PlayerControls
@@ -47,6 +48,7 @@ import app.marlboroadvance.mpvex.ui.theme.MpvexTheme
 import app.marlboroadvance.mpvex.utils.history.RecentlyPlayedOps
 import app.marlboroadvance.mpvex.utils.media.HttpUtils
 import app.marlboroadvance.mpvex.utils.media.SubtitleOps
+import app.marlboroadvance.mpvex.utils.sort.SortUtils
 import com.github.k1rakishou.fsaf.FileManager
 import `is`.xyz.mpv.MPVLib
 import `is`.xyz.mpv.MPVNode
@@ -118,6 +120,12 @@ class PlayerActivity :
    * Preferences for player settings.
    */
   private val playerPreferences: PlayerPreferences by inject()
+
+  /**
+   * Browser sort preferences - used so the auto-generated fallback playlist
+   * follows the same sort order the user selected in the file browser.
+   */
+  private val browserPreferences: BrowserPreferences by inject()
 
   /**
    * Preferences for audio settings.
@@ -2942,7 +2950,15 @@ class PlayerActivity :
             file.isFile && file.extension.lowercase() in videoExtensions
           } ?: return@runCatching
 
-        val siblingFiles = files.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+        // Honour the user's browser sort preference so that next/previous and
+        // repeat-all follow the same order they see in the file browser,
+        // instead of a hard-coded case-insensitive filename order.
+        val siblingFiles =
+          SortUtils.sortFiles(
+            files = files.toList(),
+            sortType = browserPreferences.videoSortType.get(),
+            sortOrder = browserPreferences.videoSortOrder.get(),
+          )
 
         if (siblingFiles.size <= 1) return@runCatching
 

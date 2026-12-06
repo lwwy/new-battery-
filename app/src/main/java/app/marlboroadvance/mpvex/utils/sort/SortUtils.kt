@@ -6,6 +6,10 @@ import app.marlboroadvance.mpvex.domain.media.model.VideoFolder
 import app.marlboroadvance.mpvex.preferences.FolderSortType
 import app.marlboroadvance.mpvex.preferences.SortOrder
 import app.marlboroadvance.mpvex.preferences.VideoSortType
+import java.io.File
+import java.math.BigInteger
+import java.text.Collator
+import java.util.Locale
 
 object SortUtils {
   /**
@@ -72,7 +76,9 @@ object SortUtils {
         FolderSortType.Title -> videos.sortedWith { t1, t2 -> NaturalOrderComparator.DEFAULT.compare(t1.name, t2.name) }
         FolderSortType.Date -> videos.sortedBy { it.lastModified }
         FolderSortType.Size -> videos.sortedBy { it.video.size }
-        FolderSortType.VideoCount -> videos.sortedBy { it.video.duration } // Use duration for videos
+        // A video file has no "item count"; fall back to natural name order
+        // instead of the previous (incorrect) use of duration.
+        FolderSortType.VideoCount -> videos.sortedWith { t1, t2 -> NaturalOrderComparator.DEFAULT.compare(t1.name, t2.name) }
       }
 
     // Apply sort order
@@ -81,6 +87,32 @@ object SortUtils {
 
     // Return folders first, then videos
     return orderedFolders + orderedVideos
+  }
+
+  /**
+   * Sort raw files for the auto-generated playlist fallback in PlayerActivity.
+   *
+   * This is used when playback is launched on a single file (e.g. from an
+   * external app) without an explicit queue. To keep that fallback consistent
+   * with the in-app browser, it honours the user's [VideoSortType] preference:
+   * - Title -> natural order (Chinese pinyin aware)
+   * - Date  -> lastModified
+   * - Size  -> file length
+   * - Duration -> not available from a bare [File]; falls back to natural name order
+   */
+  fun sortFiles(
+    files: List<File>,
+    sortType: VideoSortType,
+    sortOrder: SortOrder,
+  ): List<File> {
+    val sorted =
+      when (sortType) {
+        VideoSortType.Title -> files.sortedWith { t1, t2 -> NaturalOrderComparator.DEFAULT.compare(t1.name, t2.name) }
+        VideoSortType.Date -> files.sortedBy { it.lastModified() }
+        VideoSortType.Size -> files.sortedBy { it.length() }
+        VideoSortType.Duration -> files.sortedWith { t1, t2 -> NaturalOrderComparator.DEFAULT.compare(t1.name, t2.name) }
+      }
+    return if (sortOrder.isAscending) sorted else sorted.reversed()
   }
 
   // Legacy string-based sorting (for backward compatibility)
@@ -116,10 +148,35 @@ object SortUtils {
     return sortFolders(folders, type, order)
   }
 
+  /**
+   * Natural ("human") ordering comparator with CJK pinyin awareness.
+   *
+   * Behaviour:
+   * - Digit runs are compared by their numeric value (so "ep2" < "ep10"),
+   *   using [BigInteger] so very long numbers (e.g. 20240101120000) never
+   *   overflow into a fallback char-by-char comparison.
+   * - Non-digit text is compared with a [Collator] for `zh_CN`, which orders
+   *   Chinese characters by pinyin. Latin text still compares case-insensitively.
+   * - [shouldSkip] characters (whitespace by default) are ignored, so a space
+   *   in a title does not change its relative order.
+   *
+   * Mixed runs (one side numeric, the other textual) are resolved deterministically:
+   * digits sort before letters. This keeps the comparator transitive, which is
+   * required by [kotlin.collections.sortedWith] (a non-transitive comparator can
+   * throw "Comparison method violates its general contract").
+   *
+   * Thread-safety: [Collator] is not thread-safe, so each comparator instance owns
+   * its own copy and [compareText] guards access with [synchronized].
+   */
   class NaturalOrderComparator(
     private val ignoreCase: Boolean,
     private val shouldSkip: (Char) -> Boolean,
   ) : Comparator<String> {
+
+    private val baseCollator: Collator =
+      Collator.getInstance(Locale.SIMPLIFIED_CHINESE).apply {
+        strength = if (ignoreCase) Collator.SECONDARY else Collator.TERTIARY
+      }
 
     companion object {
       val DEFAULT = NaturalOrderComparator(
@@ -133,7 +190,7 @@ object SortUtils {
       var ib = 0
 
       while (true) {
-        // Skip ignored characters
+        // Skip ignored characters (whitespace by default)
         while (ia < a.length && shouldSkip(a[ia])) ia++
         while (ib < b.length && shouldSkip(b[ib])) ib++
 
@@ -151,51 +208,79 @@ object SortUtils {
 
         when {
           numA != null && numB != null -> {
-            // Both numeric
+            // Both numeric: compare by value (BigInteger, no overflow)
             val cmp = numA.value.compareTo(numB.value)
             if (cmp != 0) return cmp
-            // Numbers equal => advance past them and continue
+
+            // Values equal: prefer fewer digits (shorter run first) so that
+            // "1" sorts before "01" deterministically.
+            val lenCmp = numA.rawLength.compareTo(numB.rawLength)
+            if (lenCmp != 0) return lenCmp
+
             ia = numA.exclusiveEndIndex
             ib = numB.exclusiveEndIndex
           }
+
+          numA != null && numB == null -> {
+            // digits before letters/text
+            return -1
+          }
+
+          numB != null && numA == null -> {
+            return 1
+          }
+
           else -> {
-            // Compare single character
-            val ca = if (ignoreCase) a[ia].lowercaseChar() else a[ia]
-            val cb = if (ignoreCase) b[ib].lowercaseChar() else b[ib]
-            val cmp = ca.compareTo(cb)
+            // Both are non-digit text runs. Compare the whole run with a
+            // pinyin-aware Collator so Chinese sorts by pronunciation, and
+            // advance past the entire run (not a single char).
+            val runA = readTextRun(a, ia)
+            val runB = readTextRun(b, ib)
+            val cmp = compareText(runA.text, runB.text)
             if (cmp != 0) return cmp
-            ia++
-            ib++
+            ia = runA.exclusiveEndIndex
+            ib = runB.exclusiveEndIndex
           }
         }
       }
     }
 
-    private data class ParsedNumber(val value: Int, val exclusiveEndIndex: Int)
+    /** Read a consecutive run of non-digit, non-skipped characters. */
+    private fun readTextRun(s: String, start: Int): TextRun {
+      var i = start
+      val sb = StringBuilder()
+      while (i < s.length) {
+        val c = s[i]
+        if (c.isDigit()) break
+        if (!shouldSkip(c)) sb.append(c)
+        i++
+      }
+      return TextRun(sb.toString(), i)
+    }
+
+    /** Collator is stateful; clone per call to stay thread-safe. */
+    private fun compareText(a: String, b: String): Int =
+      synchronized(baseCollator) { baseCollator.compare(a, b) }
+
+    private data class TextRun(val text: String, val exclusiveEndIndex: Int)
+
+    private data class ParsedNumber(
+      val value: BigInteger,
+      val rawLength: Int,
+      val exclusiveEndIndex: Int,
+    )
 
     private fun parseNumber(s: String, start: Int): ParsedNumber? {
       var i = start
+      while (i < s.length && s[i].isDigit()) i++
+      if (i == start) return null
 
-      var hasDigit = false
-
-      while (i < s.length) {
-        val c = s[i]
-        if (c.isDigit()) {
-          hasDigit = true
-          i++
-        } else {
-          break
-        }
-      }
-
-      if (!hasDigit) return null
-
-      val numStr = s.substring(start, i)
-      return try {
-        ParsedNumber(numStr.toInt(), i)
-      } catch (_: Exception) {
-        null
-      }
+      val raw = s.substring(start, i)
+      return ParsedNumber(
+        value = BigInteger(raw),
+        rawLength = raw.length,
+        exclusiveEndIndex = i,
+      )
     }
   }
 }

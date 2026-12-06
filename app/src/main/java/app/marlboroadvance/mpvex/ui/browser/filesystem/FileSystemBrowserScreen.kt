@@ -648,31 +648,17 @@ fun FileSystemBrowserScreen(path: String? = null) {
           onVideoClick = { video ->
             if (isInSelectionMode) {
               videoSelectionManager.toggle(video)
+            } else if (playlistMode) {
+              // `videos` is derived from the already-sorted `items`, so the
+              // playback queue inherits the active sort order.
+              MediaUtils.playVideos(
+                context = context,
+                videos = videos,
+                startVideo = video,
+                launchSource = "playlist",
+              )
             } else {
-              // If playlist mode is enabled, play all videos in current folder starting from clicked one
-              if (playlistMode) {
-                val allVideos = videos
-                val startIndex = allVideos.indexOfFirst { it.id == video.id }
-                if (startIndex >= 0) {
-                  if (allVideos.size == 1) {
-                    // Single video - play normally
-                    MediaUtils.playFile(video, context)
-                  } else {
-                    // Multiple videos - play as playlist starting from clicked video
-                    val intent = Intent(Intent.ACTION_VIEW, allVideos[startIndex].uri)
-                    intent.setClass(context, app.marlboroadvance.mpvex.ui.player.PlayerActivity::class.java)
-                    intent.putExtra("internal_launch", true)
-                    intent.putParcelableArrayListExtra("playlist", ArrayList(allVideos.map { it.uri }))
-                    intent.putExtra("playlist_index", startIndex)
-                    intent.putExtra("launch_source", "playlist")
-                    context.startActivity(intent)
-                  }
-                } else {
-                  MediaUtils.playFile(video, context)
-                }
-              } else {
-                MediaUtils.playFile(video, context)
-              }
+              MediaUtils.playFile(video, context)
             }
           },
           onVideoLongClick = { video ->
@@ -851,20 +837,14 @@ private fun playVideosAsPlaylist(
   videos: List<app.marlboroadvance.mpvex.domain.media.model.Video>,
 ) {
   if (videos.isEmpty()) return
-
-  if (videos.size == 1) {
-    // Single video - play normally
-    MediaUtils.playFile(videos.first(), context)
-  } else {
-    // Multiple videos - play as playlist
-    val intent = Intent(Intent.ACTION_VIEW, videos.first().uri)
-    intent.setClass(context, app.marlboroadvance.mpvex.ui.player.PlayerActivity::class.java)
-    intent.putExtra("internal_launch", true)
-    intent.putParcelableArrayListExtra("playlist", ArrayList(videos.map { it.uri }))
-    intent.putExtra("playlist_index", 0)
-    intent.putExtra("launch_source", "playlist")
-    context.startActivity(intent)
-  }
+  // Delegate queue construction to the single shared entry point. The list
+  // order is decided by the caller (multi-selection / recursive scan here).
+  MediaUtils.playVideos(
+    context = context,
+    videos = videos,
+    startVideo = videos.first(),
+    launchSource = "playlist",
+  )
 }
 
 @Composable

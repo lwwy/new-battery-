@@ -232,6 +232,16 @@ data class VideoListScreen(
         onVideoClick = { video ->
           if (selectionManager.isInSelectionMode) {
             selectionManager.toggle(video)
+          } else if (playlistMode) {
+            // Play the queue in the exact order currently shown on screen, so
+            // next/previous and repeat-all follow the active sort (title/date/
+            // size/duration) instead of the player's filename fallback.
+            MediaUtils.playVideos(
+              context = context,
+              videos = sortedVideosWithInfo.map { it.video },
+              startVideo = video,
+              launchSource = "video_list",
+            )
           } else {
             MediaUtils.playFile(video, context, "video_list")
           }

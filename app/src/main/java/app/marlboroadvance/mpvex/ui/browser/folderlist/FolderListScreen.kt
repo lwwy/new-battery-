@@ -121,6 +121,8 @@ object FolderListScreen : Screen {
     val backstack = LocalBackStack.current
     val coroutineScope = rememberCoroutineScope()
     val browserPreferences = koinInject<BrowserPreferences>()
+    val videoSortType by browserPreferences.videoSortType.collectAsState()
+    val videoSortOrder by browserPreferences.videoSortOrder.collectAsState()
     val foldersPreferences = koinInject<app.marlboroadvance.mpvex.preferences.FoldersPreferences>()
     val advancedPreferences = koinInject<app.marlboroadvance.mpvex.preferences.AdvancedPreferences>()
     val enableRecentlyPlayed by advancedPreferences.enableRecentlyPlayed.collectAsState()
@@ -313,19 +315,17 @@ object FolderListScreen : Screen {
             onPlayClick = {
               coroutineScope.launch {
                 val selectedIds = selectionManager.getSelectedItems().map { it.bucketId }.toSet()
-                val allVideos = MediaFileRepository.getVideosForBuckets(context, selectedIds)
+                val rawVideos = MediaFileRepository.getVideosForBuckets(context, selectedIds)
+                // Apply the active video sort before building the queue so that
+                // the playlist order matches what the user sees in the browser.
+                val allVideos = SortUtils.sortVideos(rawVideos, videoSortType, videoSortOrder)
                 if (allVideos.isNotEmpty()) {
-                  if (allVideos.size == 1) {
-                    MediaUtils.playFile(allVideos.first(), context)
-                  } else {
-                    val intent = Intent(Intent.ACTION_VIEW, allVideos.first().uri)
-                    intent.setClass(context, app.marlboroadvance.mpvex.ui.player.PlayerActivity::class.java)
-                    intent.putExtra("internal_launch", true)
-                    intent.putParcelableArrayListExtra("playlist", ArrayList(allVideos.map { it.uri }))
-                    intent.putExtra("playlist_index", 0)
-                    intent.putExtra("launch_source", "playlist")
-                    context.startActivity(intent)
-                  }
+                  MediaUtils.playVideos(
+                    context = context,
+                    videos = allVideos,
+                    startVideo = allVideos.first(),
+                    launchSource = "playlist",
+                  )
                   selectionManager.clear()
                 }
               }
