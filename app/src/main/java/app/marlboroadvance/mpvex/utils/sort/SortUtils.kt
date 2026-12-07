@@ -26,8 +26,36 @@ object SortUtils {
         VideoSortType.Duration -> videos.sortedBy { it.duration }
         VideoSortType.Date -> videos.sortedBy { it.dateAdded }
         VideoSortType.Size -> videos.sortedBy { it.size }
+        // When custom order is requested but no explicit order is supplied here,
+        // fall back to the caller-provided list order (the UI passes an already
+        // reordered list). See sortVideosByCustomOrder for the ordering itself.
+        VideoSortType.Custom -> videos
       }
     return if (sortOrder.isAscending) sorted else sorted.reversed()
+  }
+
+  /**
+   * Order [videos] by a persisted list of paths.
+   *
+   * Videos whose path appears in [order] are placed first, in exactly that
+   * order. Any remaining videos (newly added since the order was saved) are
+   * appended afterwards in natural title order, so nothing disappears from
+   * the list. The ascending/descending toggle does not apply to custom order.
+   */
+  fun sortVideosByCustomOrder(
+    videos: List<Video>,
+    order: List<String>,
+  ): List<Video> {
+    if (order.isEmpty()) return videos
+    val rank = order.mapIndexed { index, path -> path to index }.toMap()
+    val known = mutableListOf<Video>()
+    val unknown = mutableListOf<Video>()
+    for (video in videos) {
+      if (video.path in rank) known.add(video) else unknown.add(video)
+    }
+    known.sortBy { rank[it.path] }
+    unknown.sortWith { t1, t2 -> NaturalOrderComparator.DEFAULT.compare(t1.displayName, t2.displayName) }
+    return known + unknown
   }
 
   /**
@@ -111,6 +139,9 @@ object SortUtils {
         VideoSortType.Date -> files.sortedBy { it.lastModified() }
         VideoSortType.Size -> files.sortedBy { it.length() }
         VideoSortType.Duration -> files.sortedWith { t1, t2 -> NaturalOrderComparator.DEFAULT.compare(t1.name, t2.name) }
+        // A bare folder scan has no persisted per-video order; keep the provided
+        // order (which is already the browser's custom order when available).
+        VideoSortType.Custom -> files
       }
     return if (sortOrder.isAscending) sorted else sorted.reversed()
   }

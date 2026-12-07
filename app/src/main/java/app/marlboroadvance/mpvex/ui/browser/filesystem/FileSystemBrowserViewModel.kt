@@ -312,6 +312,32 @@ class FileSystemBrowserViewModel(
               // Load playback info for videos
               // Similar to Fossify's playback state tracking
               loadPlaybackInfo(items)
+
+              // LAZY ENRICHMENT: durations were read from cache only at first paint.
+              // Fill in the missing ones in the background; replacing _unsortedItems
+              // re-triggers sorting so the list stays consistent.
+              val videoFiles = items.filterIsInstance<FileSystemItem.VideoFile>()
+              if (videoFiles.any { it.video.duration <= 0 }) {
+                viewModelScope.launch(Dispatchers.IO) {
+                  val enrichedVideos =
+                    MediaFileRepository.enrichVideosInFolder(
+                      getApplication(),
+                      videoFiles.map { it.video },
+                    )
+                  if (enrichedVideos.isNotEmpty()) {
+                    val byPath = enrichedVideos.associateBy { it.path }
+                    val refreshed =
+                      items.map { item ->
+                        if (item is FileSystemItem.VideoFile) {
+                          byPath[item.video.path]?.let { item.copy(video = it) } ?: item
+                        } else {
+                          item
+                        }
+                      }
+                    if (refreshed != items) _unsortedItems.value = refreshed
+                  }
+                }
+              }
             }.onFailure { error ->
               _error.value = error.message
               _unsortedItems.value = emptyList()

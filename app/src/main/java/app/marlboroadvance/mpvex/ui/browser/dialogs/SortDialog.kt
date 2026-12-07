@@ -8,9 +8,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -53,6 +53,7 @@ fun SortDialog(
   visibilityToggles: List<VisibilityToggle> = emptyList(),
   viewModeSelector: ViewModeSelector? = null,
   showSortOptions: Boolean = true,
+  showSortOrder: Boolean = true,
 ) {
   if (!isOpen) return
 
@@ -85,13 +86,15 @@ fun SortDialog(
             modifier = Modifier.fillMaxWidth(),
           )
 
-          SortOrderSelector(
-            sortOrderAsc = sortOrderAsc,
-            onSortOrderChange = onSortOrderChange,
-            ascLabel = ascLabel,
-            descLabel = descLabel,
-            modifier = Modifier.fillMaxWidth(),
-          )
+          if (showSortOrder) {
+            SortOrderSelector(
+              sortOrderAsc = sortOrderAsc,
+              onSortOrderChange = onSortOrderChange,
+              ascLabel = ascLabel,
+              descLabel = descLabel,
+              modifier = Modifier.fillMaxWidth(),
+            )
+          }
         }
 
         if (viewModeSelector != null) {
@@ -133,6 +136,7 @@ data class ViewModeSelector(
   val onViewModeChange: (Boolean) -> Unit,
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SortTypeSelector(
   sortType: String,
@@ -152,23 +156,27 @@ private fun SortTypeSelector(
       color = MaterialTheme.colorScheme.onSurface,
     )
 
-    Row(
+    // FlowRow wraps automatically: 3 types stay on one row, while 5 types
+    // split into two rows on narrow screens instead of being squeezed together.
+    FlowRow(
       modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.SpaceEvenly,
-      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
+      maxItemsInEachRow = 4,
     ) {
       types.forEachIndexed { index, type ->
         val selected = sortType == type
         val shape = RoundedCornerShape(16.dp)
 
         Column(
+          modifier = Modifier.width(64.dp),
           horizontalAlignment = Alignment.CenterHorizontally,
           verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           Box(
             modifier =
               Modifier
-                .size(56.dp)
+                .size(48.dp)
                 .clip(shape)
                 .background(
                   color =

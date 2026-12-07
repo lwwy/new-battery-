@@ -261,8 +261,11 @@ class FolderListViewModel(
 
   /**
    * Scans the filesystem recursively to find all folders containing videos.
-   * Uses optimized parallel scanning with complete metadata (including duration)
-   * to provide fast, non-flickering results.
+   *
+   * LAZY LOADING: first paint uses the ultra-fast parallel scan (no MediaInfo
+   * extraction) so folders appear immediately. Folder durations are then filled
+   * in the background via enrichment and the list is updated in place, which
+   * re-triggers sorting on the Screen if "duration" sort is selected.
    */
   private fun loadVideoFolders() {
     viewModelScope.launch(Dispatchers.IO) {
@@ -273,23 +276,35 @@ class FolderListViewModel(
         }
 
         val showHiddenFiles = appearancePreferences.showHiddenFiles.get()
+        val repo = app.marlboroadvance.mpvex.repository.MediaFileRepository
 
-        // Use optimized scan with complete metadata (no flickering)
-        // Fast parallel scanning + batch duration extraction = 5-10x faster than old method
-        val videoFolders = app.marlboroadvance.mpvex.repository.MediaFileRepository
-          .getAllVideoFolders(
-            context = getApplication(),
-            showHiddenFiles = showHiddenFiles,
-          )
-
-        Log.d(TAG, "Scan completed: found ${videoFolders.size} folders with complete metadata")
-        _allVideoFolders.value = videoFolders
-
-        // Mark as completed after folders are set
+        // Phase 1: fast scan, no duration extraction — instant first paint
+        val fastFolders = repo.getAllVideoFoldersFast(
+          context = getApplication(),
+          showHiddenFiles = showHiddenFiles,
+        )
+        Log.d(TAG, "Fast scan completed: ${fastFolders.size} folders")
+        _allVideoFolders.value = fastFolders
         _hasCompletedInitialLoad.value = true
+        _isLoading.value = false
+
+        // Phase 2: enrich folder durations in the background (chunked + cached)
+        val needsEnrich = fastFolders.any { it.totalDuration <= 0 }
+        if (needsEnrich) {
+          val enriched = repo.enrichVideoFolders(
+            context = getApplication(),
+            folders = fastFolders,
+          )
+          if (enriched != fastFolders) {
+            Log.d(TAG, "Background enrichment completed for folder durations")
+            _allVideoFolders.value = enriched
+          }
+        }
       } catch (e: Exception) {
         Log.e(TAG, "Error loading video folders", e)
-        _allVideoFolders.value = emptyList()
+        if (_allVideoFolders.value.isEmpty()) {
+          _allVideoFolders.value = emptyList()
+        }
         _hasCompletedInitialLoad.value = true
       } finally {
         _isLoading.value = false

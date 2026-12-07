@@ -1,8 +1,9 @@
 import com.android.build.api.variant.FilterConfiguration
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+
+// 构建序号：每次交付预览包时 +1，用于区分版本。
+// 本地工作副本 git 历史不完整，commit 数恒为 2，无法区分不同构建，故用此序号。
+val BUILD_REVISION = 4
 
 plugins {
   alias(libs.plugins.ksp)
@@ -13,12 +14,6 @@ plugins {
   alias(libs.plugins.aboutlibraries)
   alias(libs.plugins.kotlinx.serialization)
 }
-
-// 每次构建生成唯一序号（精确到秒），保证不同构建的版本号不同，方便排查对照。
-// 形如 b20261201183045，一眼可读出构建日期时间。
-// 整个构建过程固定为同一值（配置阶段计算一次），保证版本号与运行时日志里的 build 号一致。
-// 必须在 android{} 块之前定义：Kotlin 脚本按声明顺序初始化，否则求值时还是 null。
-val BUILD_NUMBER: String = SimpleDateFormat("'b'yyyyMMddHHmmss", Locale.US).format(Date())
 
 android {
   namespace = "app.marlboroadvance.mpvex"
@@ -37,8 +32,6 @@ android {
 
     buildConfigField("String", "GIT_SHA", "\"${getCommitSha()}\"")
     buildConfigField("int", "GIT_COUNT", getCommitCount())
-    // 构建序号，写入日志便于排查是哪个包
-    buildConfigField("String", "BUILD_NUMBER", "\"${getBuildNumber()}\"")
   }
   dependenciesInfo {
     includeInApk = false
@@ -72,12 +65,11 @@ android {
 
       signingConfig = signingConfigs["debug"]
       applicationIdSuffix = ".test123"
-      // 版本号带构建序号，保证每次构建唯一，方便排查；同时保留 commit 数辅助定位
-      versionNameSuffix = "-${getCommitCount()}-${getBuildNumber()}"
+      versionNameSuffix = "-${BUILD_REVISION}"
     }
     named("debug") {
       applicationIdSuffix = ".debug"
-      versionNameSuffix = "-${getCommitCount()}-${getBuildNumber()}"
+      versionNameSuffix = "-${BUILD_REVISION}"
     }
   }
   compileOptions {
@@ -213,8 +205,6 @@ dependencies {
 fun getCommitCount(): String = runCommand("git rev-list --count HEAD") ?: "0"
 
 fun getCommitSha(): String = runCommand("git rev-parse --short HEAD") ?: "unknown"
-
-fun getBuildNumber(): String = BUILD_NUMBER
 
 fun runCommand(command: String): String? =
   try {

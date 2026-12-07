@@ -189,12 +189,6 @@ class PlayerViewModel(
 
   init {
     // Track selection is now handled by TrackSelector in PlayerActivity
-    // 版本信息日志：每次打开播放器打印，便于排查是哪个构建包
-    Log.i(
-      CTL_TAG,
-      "PlayerViewModel ready | version=${BuildConfig.VERSION_NAME} build=${BuildConfig.BUILD_NUMBER} " +
-        "git=${BuildConfig.GIT_SHA} commits=${BuildConfig.GIT_COUNT}",
-    )
   }
 
   // Cached values
@@ -391,7 +385,7 @@ class PlayerViewModel(
 
   fun showControls() {
     if (sheetShown.value != Sheets.None || panelShown.value != Panels.None) {
-      Log.d(CTL_TAG, "showControls SKIP (sheet=${sheetShown.value}, panel=${panelShown.value}) build=${BuildConfig.BUILD_NUMBER}")
+      Log.d(CTL_TAG, "showControls SKIP (sheet=${sheetShown.value}, panel=${panelShown.value})")
       return
     }
     if (showStatusBar) {
@@ -399,13 +393,13 @@ class PlayerViewModel(
       host.windowInsetsController.isAppearanceLightStatusBars = false
     }
     _controlsShown.value = true
-    Log.d(CTL_TAG, "showControls -> controlsShown=true locked=${_areControlsLocked.value} build=${BuildConfig.BUILD_NUMBER}")
+    Log.d(CTL_TAG, "showControls -> controlsShown=true locked=${_areControlsLocked.value}")
   }
 
   fun hideControls() {
     host.windowInsetsController.hide(WindowInsetsCompat.Type.statusBars())
     _controlsShown.value = false
-    Log.d(CTL_TAG, "hideControls -> controlsShown=false locked=${_areControlsLocked.value} build=${BuildConfig.BUILD_NUMBER}")
+    Log.d(CTL_TAG, "hideControls -> controlsShown=false locked=${_areControlsLocked.value}")
   }
 
   fun showSeekBar() {
@@ -420,12 +414,12 @@ class PlayerViewModel(
 
   fun lockControls() {
     _areControlsLocked.value = true
-    Log.d(CTL_TAG, "lockControls -> locked=true controlsShown=${_controlsShown.value} build=${BuildConfig.BUILD_NUMBER}")
+    Log.d(CTL_TAG, "lockControls -> locked=true controlsShown=${_controlsShown.value}")
   }
 
   fun unlockControls() {
     _areControlsLocked.value = false
-    Log.d(CTL_TAG, "unlockControls -> locked=false controlsShown=${_controlsShown.value} build=${BuildConfig.BUILD_NUMBER}")
+    Log.d(CTL_TAG, "unlockControls -> locked=false controlsShown=${_controlsShown.value}")
   }
 
 // ==================== Seeking ====================

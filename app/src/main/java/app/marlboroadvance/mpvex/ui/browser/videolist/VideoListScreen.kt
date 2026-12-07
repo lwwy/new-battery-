@@ -3,16 +3,23 @@ package app.marlboroadvance.mpvex.ui.browser.videolist
 import android.content.Intent
 import android.os.Environment
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Title
 import androidx.compose.material.icons.filled.VideoLibrary
@@ -29,10 +36,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -73,6 +83,9 @@ import kotlinx.serialization.Serializable
 import my.nanihadesuka.compose.LazyColumnScrollbar
 import my.nanihadesuka.compose.ScrollbarSettings
 import org.koin.compose.koinInject
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
+import sh.calvin.reorderable.rememberScroller
 import java.io.File
 import kotlin.math.roundToInt
 
@@ -106,9 +119,17 @@ data class VideoListScreen(
     // Sorting
     val videoSortType by browserPreferences.videoSortType.collectAsState()
     val videoSortOrder by browserPreferences.videoSortOrder.collectAsState()
+    val customOrder by viewModel.customOrder.collectAsState()
+    val isCustomSort = videoSortType == VideoSortType.Custom
     val sortedVideosWithInfo =
-      remember(videosWithPlaybackInfo, videoSortType, videoSortOrder) {
-        val sortedVideos = SortUtils.sortVideos(videosWithPlaybackInfo.map { it.video }, videoSortType, videoSortOrder)
+      remember(videosWithPlaybackInfo, videoSortType, videoSortOrder, customOrder) {
+        val allVideos = videosWithPlaybackInfo.map { it.video }
+        val sortedVideos =
+          if (videoSortType == VideoSortType.Custom) {
+            SortUtils.sortVideosByCustomOrder(allVideos, customOrder)
+          } else {
+            SortUtils.sortVideos(allVideos, videoSortType, videoSortOrder)
+          }
         // Maintain the playback info mapping
         sortedVideos.map { video ->
           videosWithPlaybackInfo.find { it.video.id == video.id } ?: VideoWithPlaybackInfo(video)
@@ -247,6 +268,15 @@ data class VideoListScreen(
           }
         },
         onVideoLongClick = { video -> selectionManager.toggle(video) },
+        isCustomSort = isCustomSort,
+        onReorder = { from, to ->
+          val newOrder = sortedVideosWithInfo.map { it.video.path }.toMutableList()
+          if (from in newOrder.indices && to in newOrder.indices && from != to) {
+            val moved = newOrder.removeAt(from)
+            newOrder.add(to, moved)
+            viewModel.setCustomOrder(newOrder)
+          }
+        },
         modifier = Modifier.padding(padding),
       )
 
@@ -388,6 +418,7 @@ data class VideoListScreen(
   }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun VideoListContent(
   videosWithInfo: List<VideoWithPlaybackInfo>,
@@ -400,6 +431,8 @@ private fun VideoListContent(
   selectionManager: SelectionManager<Video, Long>,
   onVideoClick: (Video) -> Unit,
   onVideoLongClick: (Video) -> Unit,
+  isCustomSort: Boolean,
+  onReorder: (Int, Int) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val thumbnailRepository = koinInject<ThumbnailRepository>()
@@ -456,6 +489,54 @@ private fun VideoListContent(
         )
       val coroutineScope = rememberCoroutineScope()
 
+      // Auto-scroll / reorder changes item `index` on every frame. Prefetch
+      // effects keyed by index would all be cancelled and restarted each move,
+      // triggering a storm of thumbnail disk I/O — a major source of jerk.
+      // Keep a stable, always-current snapshot instead.
+      val videosForPrefetch = rememberUpdatedState(videosWithInfo)
+
+      // Drag-to-reorder state. Only used in "custom" sort mode; the callback
+      // reports the from/to display indices which the caller maps back to the
+      // persisted path order.
+      //
+      // Edge auto-scroll smoothness: the library scrolls in independent
+      // 100ms animateScrollBy segments with a coroutine gap in between, which
+      // reads as "one cell at a time" stutter. SmoothScrollState wraps ONLY
+      // the scroller's ScrollableState and re-emits those per-frame deltas as
+      // a continuous stream, bridging segment gaps with a decaying residual
+      // velocity. The real listState is still used by the LazyColumn and by
+      // the reorderable state, so dragging, placement animation and item
+      // swapping are completely unaffected.
+      val smoothScrollState =
+        remember(listState, coroutineScope) { SmoothScrollState(listState, coroutineScope) }
+      val reorderScroller =
+        rememberScroller(
+          scrollableState = smoothScrollState,
+          pixelAmountProvider = { listState.layoutInfo.viewportSize.height * 0.10f },
+          duration = 100L,
+        )
+      val reorderableState =
+        rememberReorderableLazyListState(
+          lazyListState = listState,
+          scrollThreshold = 56.dp,
+          scroller = reorderScroller,
+        ) { from, to ->
+          onReorder(from.index, to.index)
+        }
+
+      // Softer, non-bouncy placement animation for the rows that make room.
+      // Passed via ReorderableItem's own `animateItemModifier` parameter so the
+      // library applies exactly ONE animateItem() modifier. Adding a second one
+      // to the `modifier` param stacks two placement animations and makes rows
+      // visibly jump "one cell at a time" during a drag.
+      val reorderPlacementSpec: FiniteAnimationSpec<IntOffset> =
+        remember {
+          spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+          )
+        }
+
       // Check if at top of list to hide scrollbar during pull-to-refresh
       val isAtTop by remember {
         derivedStateOf {
@@ -479,6 +560,9 @@ private fun VideoListContent(
         isRefreshing = isRefreshing,
         onRefresh = onRefresh,
         listState = listState,
+        // Pull-to-refresh is disabled in custom sort mode: its vertical
+        // gesture competes with dragging and is the main source of "jank".
+        enabled = !isCustomSort,
         modifier = modifier.fillMaxSize(),
       ) {
         LazyColumnScrollbar(
@@ -501,33 +585,78 @@ private fun VideoListContent(
               val videoWithInfo = videosWithInfo[index]
               val isRecentlyPlayed = recentlyPlayedFilePath?.let { videoWithInfo.video.path == it } ?: false
 
-              // Prefetch upcoming thumbnails
-              androidx.compose.runtime.LaunchedEffect(index) {
-                if (index < videosWithInfo.size - 1) {
+              // Prefetch upcoming thumbnails. Keyed by the stable video id
+              // instead of `index`: during drag/auto-scroll every item's index
+              // shifts each frame, and an index-keyed effect would cancel +
+              // restart for ALL visible items on every move, causing a storm
+              // of disk I/O and visible jerk. With a stable key this runs once
+              // per video; we read the current position from the live snapshot.
+              val prefetchVideoId = videoWithInfo.video.id
+              androidx.compose.runtime.LaunchedEffect(prefetchVideoId) {
+                val currentList = videosForPrefetch.value
+                val currentIndex = currentList.indexOfFirst { it.video.id == prefetchVideoId }
+                if (currentIndex >= 0 && currentIndex < currentList.size - 1) {
                   val upcomingVideos =
-                    videosWithInfo.subList(
-                      (index + 1).coerceAtMost(videosWithInfo.size),
-                      (index + 11).coerceAtMost(videosWithInfo.size),
+                    currentList.subList(
+                      (currentIndex + 1).coerceAtMost(currentList.size),
+                      (currentIndex + 11).coerceAtMost(currentList.size),
                     )
                   thumbnailRepository.prefetchThumbnails(upcomingVideos.map { it.video }, thumbWidthPx, thumbHeightPx)
                 }
               }
 
-              VideoCard(
-                video = videoWithInfo.video,
-                progressPercentage = videoWithInfo.progressPercentage,
-                isRecentlyPlayed = isRecentlyPlayed,
-                isSelected = selectionManager.isSelected(videoWithInfo.video),
-                isOldAndUnplayed = videoWithInfo.isOldAndUnplayed,
-                onClick = { onVideoClick(videoWithInfo.video) },
-                onLongClick = { onVideoLongClick(videoWithInfo.video) },
-                onThumbClick =
-                  if (tapThumbnailToSelect) {
-                    { onVideoLongClick(videoWithInfo.video) }
-                  } else {
-                    { onVideoClick(videoWithInfo.video) }
-                  },
-              )
+              // The library owns the placement animation via its own
+              // `animateItemModifier` parameter (it applies animateItem()
+              // internally). Supplying the spec THERE keeps exactly one
+              // placement animation — putting a second animateItem() on the
+              // `modifier` param stacks two and causes a "one-cell-at-a-time"
+              // jump. The dragged row is handled by the library's graphicsLayer
+              // so it still follows the finger 1:1.
+              ReorderableItem(
+                reorderableState,
+                key = videoWithInfo.video.id,
+                animateItemModifier = Modifier.animateItem(placementSpec = reorderPlacementSpec),
+              ) { _ ->
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  VideoCard(
+                    video = videoWithInfo.video,
+                    progressPercentage = videoWithInfo.progressPercentage,
+                    isRecentlyPlayed = isRecentlyPlayed,
+                    isSelected = selectionManager.isSelected(videoWithInfo.video),
+                    isOldAndUnplayed = videoWithInfo.isOldAndUnplayed,
+                    onClick = { onVideoClick(videoWithInfo.video) },
+                    onLongClick = { onVideoLongClick(videoWithInfo.video) },
+                    onThumbClick =
+                      if (tapThumbnailToSelect) {
+                        { onVideoLongClick(videoWithInfo.video) }
+                      } else {
+                        { onVideoClick(videoWithInfo.video) }
+                      },
+                    modifier = Modifier.weight(1f),
+                  )
+
+                  // Drag handle only exists in custom sort mode, so normal
+                  // browsing is completely unaffected and stays fast.
+                  if (isCustomSort) {
+                    androidx.compose.material3.IconButton(
+                      onClick = {},
+                      modifier =
+                        Modifier
+                          .size(48.dp)
+                          .draggableHandle(),
+                    ) {
+                      androidx.compose.material3.Icon(
+                        imageVector = Icons.Filled.DragIndicator,
+                        contentDescription = "拖动排序",
+                        tint = MaterialTheme.colorScheme.primary,
+                      )
+                    }
+                  }
+                }
+              }
             }
           }
         }
@@ -558,6 +687,7 @@ private fun VideoSortDialog(
     onDismiss = onDismiss,
     title = "视频排序",
     sortType = sortType.displayName,
+    showSortOrder = sortType != VideoSortType.Custom,
     onSortTypeChange = { typeName ->
       VideoSortType.entries.find { it.displayName == typeName }?.let(onSortTypeChange)
     },
@@ -571,6 +701,7 @@ private fun VideoSortDialog(
         VideoSortType.Duration.displayName,
         VideoSortType.Date.displayName,
         VideoSortType.Size.displayName,
+        VideoSortType.Custom.displayName,
       ),
     icons =
       listOf(
@@ -578,6 +709,7 @@ private fun VideoSortDialog(
         Icons.Filled.AccessTime,
         Icons.Filled.CalendarToday,
         Icons.Filled.SwapVert,
+        Icons.Filled.DragIndicator,
       ),
     getLabelForType = { type, _ ->
       when (type) {
@@ -585,6 +717,7 @@ private fun VideoSortDialog(
         VideoSortType.Duration.displayName -> Pair("最短", "最长")
         VideoSortType.Date.displayName -> Pair("最旧", "最新")
         VideoSortType.Size.displayName -> Pair("最小", "最大")
+        VideoSortType.Custom.displayName -> Pair("手动", "手动")
         else -> Pair("升序", "降序")
       }
     },

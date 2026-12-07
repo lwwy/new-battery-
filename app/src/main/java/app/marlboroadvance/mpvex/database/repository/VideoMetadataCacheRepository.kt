@@ -184,6 +184,44 @@ class VideoMetadataCacheRepository(
     }
 
   /**
+   * FAST: read metadata from the cache only, with ZERO extraction.
+   * Returns immediately with whatever is already cached; uncached files are simply
+   * absent from the map. Use this for instant first-paint of lists, then call
+   * [getOrExtractMetadataBatch] in the background to fill the gaps.
+   *
+   * Cache validity is checked against (dateModified, size) exactly like the
+   * extracting variant, so stale entries are treated as a miss.
+   */
+  suspend fun getCachedMetadataBatch(
+    files: List<Triple<File, Uri, String>>,
+  ): Map<String, MediaInfoOps.VideoMetadata> =
+    withContext(Dispatchers.IO) {
+      if (files.isEmpty()) return@withContext emptyMap()
+
+      val paths = files.map { it.first.absolutePath }
+      val cachedMap = dao.getMetadataBatch(paths).associateBy { it.path }
+
+      val results = mutableMapOf<String, MediaInfoOps.VideoMetadata>()
+      for ((file, _, _) in files) {
+        val path = file.absolutePath
+        val size = file.length()
+        val dateModified = file.lastModified() / 1000
+        val cached = cachedMap[path]
+        if (cached != null && cached.dateModified == dateModified && cached.size == size) {
+          results[path] =
+            MediaInfoOps.VideoMetadata(
+              sizeBytes = cached.size,
+              durationMs = cached.duration,
+              width = cached.width,
+              height = cached.height,
+              fps = cached.fps,
+            )
+        }
+      }
+      results
+    }
+
+  /**
    * Extract metadata for multiple videos in parallel with progressive updates
    * Emits results as they become available (progressive loading)
    *

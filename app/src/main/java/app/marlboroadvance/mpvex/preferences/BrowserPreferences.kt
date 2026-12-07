@@ -1,5 +1,6 @@
 package app.marlboroadvance.mpvex.preferences
 
+import app.marlboroadvance.mpvex.preferences.preference.Preference
 import app.marlboroadvance.mpvex.preferences.preference.PreferenceStore
 import app.marlboroadvance.mpvex.preferences.preference.getEnum
 
@@ -7,7 +8,7 @@ import app.marlboroadvance.mpvex.preferences.preference.getEnum
  * Preferences for the video browser (folder and video lists)
  */
 class BrowserPreferences(
-  preferenceStore: PreferenceStore,
+  private val preferenceStore: PreferenceStore,
 ) {
   // Folder sorting preferences
   val folderSortType = preferenceStore.getEnum("folder_sort_type", FolderSortType.Title)
@@ -33,6 +34,30 @@ class BrowserPreferences(
 
   // Auto-scroll to last played media preference (like MX Player)
   val autoScrollToLastPlayed = preferenceStore.getBoolean("auto_scroll_to_last_played", false)
+
+  /**
+   * Persisted manual order for one video folder (album / bucket), stored as an
+   * ordered list of video paths. Paths are URL-encoded before joining so the
+   * separator can never collide with a real path character.
+   *
+   * Kept as a factory (rather than a single Preference) because each folder
+   * needs its own independent order.
+   */
+  fun customVideoOrder(bucketId: String): Preference<List<String>> =
+    preferenceStore.getObject(
+      key = "custom_video_order_$bucketId",
+      defaultValue = emptyList(),
+      serializer = { paths ->
+        paths.joinToString(",") { java.net.URLEncoder.encode(it, "UTF-8") }
+      },
+      deserializer = { encoded ->
+        if (encoded.isBlank()) {
+          emptyList()
+        } else {
+          encoded.split(",").map { java.net.URLDecoder.decode(it, "UTF-8") }
+        }
+      },
+    )
 }
 
 /**
@@ -75,6 +100,7 @@ enum class VideoSortType {
   Duration,
   Date,
   Size,
+  Custom,
   ;
 
   val displayName: String
@@ -84,6 +110,7 @@ enum class VideoSortType {
         Duration -> "时长"
         Date -> "日期"
         Size -> "大小"
+        Custom -> "自定义"
       }
 }
 

@@ -184,8 +184,13 @@ object MediaFileRepository : KoinComponent {
   // =============================================================================
 
   /**
-   * Gets all videos in a specific folder
-   * OPTIMIZED: Uses batch metadata extraction for faster loading
+   * Gets all videos in a specific folder.
+   *
+   * LAZY LOADING: this first-paint path now reads metadata from the cache only
+   * (no MediaInfo extraction), so large folders show up instantly. Videos whose
+   * metadata is not cached yet carry duration = 0; call [enrichVideosInFolder]
+   * in the background to fill durations in and refresh the list.
+   *
    * @param bucketId Can be either a path or a bucket ID (path hash)
    */
   suspend fun getVideosInFolder(
@@ -202,18 +207,12 @@ object MediaFileRepository : KoinComponent {
       }
 
       try {
-        // Determine if bucketId is a path or hash
-        val folderPath = if (bucketId.contains("/")) {
-          bucketId // It's already a path
-        } else {
-          bucketId // Treat as path for now
-        }
+        val folderPath = bucketId
 
         // Scan the directory for video files
         val directory = File(folderPath)
         if (!directory.exists() || !directory.isDirectory || !directory.canRead()) {
           Log.w(TAG, "Cannot access directory: $folderPath")
-          // Return cached data even if expired on error
           return@withContext videosCache[bucketId]?.first ?: emptyList()
         }
 
@@ -221,16 +220,14 @@ object MediaFileRepository : KoinComponent {
           it.isFile && StorageScanUtils.isVideoFile(it)
         } ?: emptyList()
 
-        Log.d(TAG, "Found ${videoFiles.size} videos in $folderPath")
+        Log.d(TAG, "Found ${videoFiles.size} videos in $folderPath (cache-only first paint)")
 
-        // Batch extract metadata for all videos
+        // FIRST PAINT: only read cached metadata, never extract here.
         val fileTriples = videoFiles.map { file ->
           Triple(file, Uri.fromFile(file), file.name)
         }
+        val metadataMap = metadataCache.getCachedMetadataBatch(fileTriples)
 
-        val metadataMap = metadataCache.getOrExtractMetadataBatch(fileTriples)
-
-        // Create video objects with metadata
         val videos = videoFiles.mapNotNull { videoFile ->
           try {
             if (videoFile.exists()) {
@@ -257,10 +254,68 @@ object MediaFileRepository : KoinComponent {
         result
       } catch (e: Exception) {
         Log.e(TAG, "Error getting videos for bucket $bucketId", e)
-        // Return cached data even if expired on error
         return@withContext videosCache[bucketId]?.first ?: emptyList()
       }
     }
+
+  /**
+   * BACKGROUND ENRICHMENT: fills in durations for videos whose metadata was not
+   * cached at first paint. Extracts only the missing entries (parallel + cached),
+   * then returns a new list with updated duration/resolution fields. Safe to call
+   * from a background coroutine after [getVideosInFolder] has rendered the list.
+   *
+   * Returns the original list unchanged when nothing needed enrichment.
+   */
+  suspend fun enrichVideosInFolder(
+    context: Context,
+    videos: List<Video>,
+  ): List<Video> =
+    withContext(Dispatchers.IO) {
+      val missing = videos.filter { it.duration <= 0 }
+      if (missing.isEmpty()) {
+        Log.d(TAG, "Enrich: nothing to do (${videos.size} videos all have duration)")
+        return@withContext videos
+      }
+
+      val fileTriples = missing.map { v ->
+        Triple(File(v.path), Uri.fromFile(File(v.path)), v.displayName)
+      }
+      val metadataMap = metadataCache.getOrExtractMetadataBatch(fileTriples)
+      if (metadataMap.isEmpty()) return@withContext videos
+
+      val enriched =
+        videos.map { v ->
+          val meta = metadataMap[v.path]
+          if (meta != null && meta.durationMs > 0) {
+            v.copy(
+              duration = meta.durationMs,
+              durationFormatted = formatDuration(meta.durationMs),
+              width = if (meta.width > 0) meta.width else v.width,
+              height = if (meta.height > 0) meta.height else v.height,
+              fps = if (meta.fps > 0) meta.fps else v.fps,
+              resolution =
+                if (meta.width > 0) formatResolutionWithFps(meta.width, meta.height, meta.fps)
+                else v.resolution,
+            )
+          } else {
+            v
+          }
+        }
+
+      Log.d(TAG, "Enrich: filled ${metadataMap.size}/${missing.size} durations")
+      enriched
+    }
+
+  /**
+   * Replaces the cached video list for a bucket with the enriched version so the
+   * enriched durations survive subsequent first-paint reads.
+   */
+  fun updateVideosCache(
+    bucketId: String,
+    videos: List<Video>,
+  ) {
+    videosCache[bucketId] = Pair(videos, System.currentTimeMillis())
+  }
 
   /**
    * Gets videos from multiple folders
@@ -278,17 +333,25 @@ object MediaFileRepository : KoinComponent {
     }
 
   /**
-   * Creates Video objects from a list of files
+   * Creates Video objects from a list of files.
+   *
+   * LAZY LOADING: batch-reads cached metadata in one DB query instead of the old
+   * per-file `createVideoFromFile` (which called MediaInfo one-by-one). First paint
+   * is instant; missing durations are filled later by [enrichVideosInFolder].
    */
   suspend fun getVideosFromFiles(
     files: List<File>,
   ): List<Video> =
     withContext(Dispatchers.IO) {
+      if (files.isEmpty()) return@withContext emptyList()
+      val fileTriples = files.map { Triple(it, Uri.fromFile(it), it.name) }
+      val metadataMap = metadataCache.getCachedMetadataBatch(fileTriples)
+
       files.mapNotNull { file ->
         try {
           val folderPath = file.parent ?: ""
           val folderName = file.parentFile?.name ?: ""
-          createVideoFromFile(file, folderPath, folderName)
+          createVideoFromFileWithMetadata(file, folderPath, folderName, metadataMap[file.absolutePath])
         } catch (e: Exception) {
           Log.w(TAG, "Error creating video from file: ${file.absolutePath}", e)
           null

@@ -7,16 +7,19 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import app.marlboroadvance.mpvex.domain.media.model.Video
 import app.marlboroadvance.mpvex.domain.playbackstate.repository.PlaybackStateRepository
+import app.marlboroadvance.mpvex.preferences.BrowserPreferences
 import app.marlboroadvance.mpvex.repository.MediaFileRepository
 import app.marlboroadvance.mpvex.ui.browser.base.BaseBrowserViewModel
 import app.marlboroadvance.mpvex.utils.media.MediaLibraryEvents
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
@@ -33,10 +36,17 @@ class VideoListViewModel(
 ) : BaseBrowserViewModel(application),
   KoinComponent {
   private val playbackStateRepository: PlaybackStateRepository by inject()
+  private val browserPreferences: BrowserPreferences by inject()
   // Using MediaFileRepository singleton directly
 
   private val _videos = MutableStateFlow<List<Video>>(emptyList())
   val videos: StateFlow<List<Video>> = _videos.asStateFlow()
+
+  // Persisted manual (drag-to-reorder) order for this folder, as video paths.
+  private val customOrderPref = browserPreferences.customVideoOrder(bucketId)
+  private val _customOrder = MutableStateFlow<List<String>>(customOrderPref.get())
+  val customOrder: StateFlow<List<String>> = _customOrder.asStateFlow()
+  private var persistOrderJob: Job? = null
 
   private val _videosWithPlaybackInfo = MutableStateFlow<List<VideoWithPlaybackInfo>>(emptyList())
   val videosWithPlaybackInfo: StateFlow<List<VideoWithPlaybackInfo>> = _videosWithPlaybackInfo.asStateFlow()
@@ -75,7 +85,7 @@ class VideoListViewModel(
   private fun loadVideos() {
     viewModelScope.launch(Dispatchers.IO) {
       try {
-        // First attempt to load videos
+        // First attempt to load videos (cache-only first paint, instant)
         val videoList = MediaFileRepository.getVideosInFolder(getApplication(), bucketId)
 
         // Check if folder became empty after having videos
@@ -90,25 +100,41 @@ class VideoListViewModel(
         // Update previous count
         previousVideoCount = videoList.size
 
-        if (videoList.isEmpty()) {
-          Log.d(tag, "No videos found for bucket $bucketId - attempting media rescan")
-          triggerMediaScan()
-          delay(1000)
-          val retryVideoList = MediaFileRepository.getVideosInFolder(getApplication(), bucketId)
+        val listToShow =
+          if (videoList.isEmpty()) {
+            Log.d(tag, "No videos found for bucket $bucketId - attempting media rescan")
+            triggerMediaScan()
+            delay(1000)
+            val retryVideoList = MediaFileRepository.getVideosInFolder(getApplication(), bucketId)
 
-          // Update count after retry
-          if (previousVideoCount > 0 && retryVideoList.isEmpty()) {
-            _videosWereDeletedOrMoved.value = true
-          } else if (retryVideoList.isNotEmpty()) {
-            _videosWereDeletedOrMoved.value = false
+            if (previousVideoCount > 0 && retryVideoList.isEmpty()) {
+              _videosWereDeletedOrMoved.value = true
+            } else if (retryVideoList.isNotEmpty()) {
+              _videosWereDeletedOrMoved.value = false
+            }
+            previousVideoCount = retryVideoList.size
+            retryVideoList
+          } else {
+            videoList
           }
-          previousVideoCount = retryVideoList.size
 
-          _videos.value = retryVideoList
-          loadPlaybackInfo(retryVideoList)
-        } else {
-          _videos.value = videoList
-          loadPlaybackInfo(videoList)
+        // Show the list immediately (durations may be 0 for uncached videos)
+        _videos.value = listToShow
+        // Reconcile the persisted custom order with the current file set: drop
+        // paths that no longer exist and append newly-added videos. New items
+        // are appended in the repository's natural order so nothing vanishes.
+        reconcileCustomOrder(listToShow)
+        loadPlaybackInfo(listToShow)
+
+        // LAZY ENRICHMENT: fill durations in the background without blocking first paint.
+        // When the enriched list is emitted, the Screen recomputes sorting automatically.
+        if (listToShow.any { it.duration <= 0 }) {
+          val enriched = MediaFileRepository.enrichVideosInFolder(getApplication(), listToShow)
+          if (enriched != listToShow) {
+            MediaFileRepository.updateVideosCache(bucketId, enriched)
+            _videos.value = enriched
+            loadPlaybackInfo(enriched)
+          }
         }
       } catch (e: Exception) {
         Log.e(tag, "Error loading videos for bucket $bucketId", e)
@@ -118,6 +144,49 @@ class VideoListViewModel(
         _isLoading.value = false
       }
     }
+  }
+
+  /**
+   * Replace the custom order with a new path sequence (produced by a drag in
+   * the UI). The UI updates optimistically via [customOrder]; the write to
+   * disk is debounced so a fast drag does not hammer SharedPreferences.
+   */
+  fun setCustomOrder(newOrder: List<String>) {
+    if (newOrder == _customOrder.value) return
+    _customOrder.value = newOrder
+    persistOrderDebounced(newOrder)
+  }
+
+  /**
+   * Make sure the custom order stays in sync with the files on disk:
+   * - paths that were deleted / moved away are removed
+   * - newly added videos are appended (in the repository's natural order)
+   *
+   * If there was no saved order yet, seed it from the current list so that
+   * switching to "custom" sorting immediately shows a stable, complete order.
+   */
+  private fun reconcileCustomOrder(videos: List<Video>) {
+    if (videos.isEmpty()) return
+    val allPaths = videos.map { it.path }.toSet()
+    val saved = _customOrder.value
+    val kept = saved.filter { it in allPaths }
+    val added = videos.map { it.path }.filter { it !in kept.toSet() }
+    val reconciled = kept + added
+    if (reconciled != saved) {
+      _customOrder.value = reconciled
+      persistOrderDebounced(reconciled)
+    }
+  }
+
+  private fun persistOrderDebounced(order: List<String>) {
+    persistOrderJob?.cancel()
+    persistOrderJob =
+      viewModelScope.launch(Dispatchers.IO) {
+        delay(350)
+        withContext(Dispatchers.IO) {
+          runCatching { customOrderPref.set(order) }
+        }
+      }
   }
 
   /**
