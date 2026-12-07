@@ -1,10 +1,6 @@
 import com.android.build.api.variant.FilterConfiguration
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
-// 构建序号：每次交付预览包时 +1，用于区分版本。
-// 本地工作副本 git 历史不完整，commit 数恒为 2，无法区分不同构建，故用此序号。
-val BUILD_REVISION = 4
-
 plugins {
   alias(libs.plugins.ksp)
   alias(libs.plugins.android.application)
@@ -65,11 +61,11 @@ android {
 
       signingConfig = signingConfigs["debug"]
       applicationIdSuffix = ".test123"
-      versionNameSuffix = "-${BUILD_REVISION}"
+      versionNameSuffix = "-${getCommitCount()}"
     }
     named("debug") {
       applicationIdSuffix = ".debug"
-      versionNameSuffix = "-${BUILD_REVISION}"
+      versionNameSuffix = "-${getCommitCount()}"
     }
   }
   compileOptions {
