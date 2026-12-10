@@ -128,7 +128,30 @@ object MediaFileRepository : KoinComponent {
           showHiddenFiles = showHiddenFiles,
           onProgress = onProgress,
         )
-        FolderScanUtils.convertToVideoFolders(folders)
+        val videoFolders = FolderScanUtils.convertToVideoFolders(folders)
+
+        // Fill cached durations during first paint so the UI never flashes:
+        // previously fast scan left totalDuration = 0 and the background
+        // enrichment re-emitted the whole list when it filled real durations,
+        // causing visible chips to pop in. By reading already-cached metadata
+        // here (pure cache lookup, no MediaInfo extraction), folders whose
+        // metadata is cached come in complete on first paint. Only folders
+        // still missing metadata (totalDuration = 0) trigger the background
+        // enrichment + re-emit, which is a real data change worth showing.
+        val cachedFolders =
+          videoFolders.map { folder ->
+            if (folder.totalDuration > 0) return@map folder
+            val dir = File(folder.path)
+            val files =
+              dir.listFiles()?.filter { it.isFile && StorageScanUtils.isVideoFile(it) }
+                ?: return@map folder
+            if (files.isEmpty()) return@map folder
+            val triples = files.map { Triple(it, Uri.fromFile(it), it.name) }
+            val cached = metadataCache.getCachedMetadataBatch(triples)
+            val durationMs = cached.values.sumOf { it.durationMs }
+            if (durationMs > 0) folder.copy(totalDuration = durationMs) else folder
+          }
+        cachedFolders
       } catch (e: Exception) {
         Log.e(TAG, "Error fast scanning for video folders", e)
         emptyList()
