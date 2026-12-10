@@ -148,6 +148,12 @@ object MediaFileRepository : KoinComponent {
             if (files.isEmpty()) return@map folder
             val triples = files.map { Triple(it, Uri.fromFile(it), it.name) }
             val cached = metadataCache.getCachedMetadataBatch(triples)
+            // Only trust the cache as complete first-paint data when EVERY video
+            // is cached. With partial hits (e.g. newly added videos), a summed
+            // duration would be > 0 and suppress background enrichment, leaving
+            // the missing durations unfilled forever. Keep 0 in that case so the
+            // enrichment pass still runs and fills all durations correctly.
+            if (cached.size != files.size) return@map folder
             val durationMs = cached.values.sumOf { it.durationMs }
             if (durationMs > 0) folder.copy(totalDuration = durationMs) else folder
           }
