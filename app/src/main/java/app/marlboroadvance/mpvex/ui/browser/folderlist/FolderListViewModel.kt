@@ -284,7 +284,15 @@ class FolderListViewModel(
           showHiddenFiles = showHiddenFiles,
         )
         Log.d(TAG, "Fast scan completed: ${fastFolders.size} folders")
-        _allVideoFolders.value = fastFolders
+
+        // Only emit the intermediate fast-scan result when there is nothing on
+        // screen yet (genuine first launch). On a warm start the SharedPreferences
+        // cache already holds a complete list; emitting fastFolders here would
+        // drop totalDuration to 0 and make the duration chip flash.
+        val hadCachedFolders = _allVideoFolders.value.isNotEmpty()
+        if (!hadCachedFolders) {
+          _allVideoFolders.value = fastFolders
+        }
         _hasCompletedInitialLoad.value = true
         _isLoading.value = false
 
@@ -295,7 +303,10 @@ class FolderListViewModel(
             context = getApplication(),
             folders = fastFolders,
           )
-          if (enriched != fastFolders) {
+          // Compare by displayed fields, not object identity. Only publish when
+          // something the user actually sees changed; identical data means the
+          // on-screen (cached) list is already correct, so skip the re-emit.
+          if (!sameDisplayData(enriched, _allVideoFolders.value)) {
             Log.d(TAG, "Background enrichment completed for folder durations")
             _allVideoFolders.value = enriched
           }
@@ -312,5 +323,24 @@ class FolderListViewModel(
     }
   }
 
-
+  /**
+   * True when two folder lists render identically. Compares only the fields a
+   * folder card actually displays, keyed by path and order-independent, so a
+   * pure re-scan that yields the same data does not trigger a redraw (which is
+   * what makes the duration chip appear to "flash").
+   */
+  private fun sameDisplayData(
+    a: List<app.marlboroadvance.mpvex.domain.media.model.VideoFolder>,
+    b: List<app.marlboroadvance.mpvex.domain.media.model.VideoFolder>,
+  ): Boolean {
+    if (a.size != b.size) return false
+    val byPath = b.associateBy { it.path }
+    return a.all { folder ->
+      val other = byPath[folder.path] ?: return false
+      folder.videoCount == other.videoCount &&
+        folder.totalSize == other.totalSize &&
+        folder.totalDuration == other.totalDuration &&
+        folder.lastModified == other.lastModified
+    }
+  }
 }

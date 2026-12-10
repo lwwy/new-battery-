@@ -188,12 +188,16 @@ fun FolderCard(
             hasChip = true
           }
 
-          if (showTotalDurationChip && folder.totalDuration > 0) {
+          // Keep the duration chip present at a stable width even before
+          // metadata is available, so it cannot "disappear then pop in" during
+          // cold-start enrichment. A placeholder holds the slot until real
+          // duration arrives; skipped entirely only when there are no videos.
+          if (showTotalDurationChip && folder.videoCount > 0) {
             if (hasChip) {
               Spacer(modifier = Modifier.width(4.dp))
             }
             Text(
-              formatDuration(folder.totalDuration),
+              if (folder.totalDuration > 0) formatDuration(folder.totalDuration) else "--:--",
               style = MaterialTheme.typography.labelSmall,
               modifier =
                 Modifier
