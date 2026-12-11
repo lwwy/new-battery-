@@ -285,23 +285,40 @@ class FolderListViewModel(
         )
         Log.d(TAG, "Fast scan completed: ${fastFolders.size} folders")
 
-        // Only emit the intermediate fast-scan result when there is nothing on
-        // screen yet (genuine first launch). On a warm start the SharedPreferences
-        // cache already holds a complete list; emitting fastFolders here would
-        // drop totalDuration to 0 and make the duration chip flash.
-        val hadCachedFolders = _allVideoFolders.value.isNotEmpty()
-        if (!hadCachedFolders) {
-          _allVideoFolders.value = fastFolders
-        }
+        // The real scan is authoritative for folder membership: a folder whose
+        // videos were all deleted no longer appears in fastFolders, so we must
+        // always publish it — otherwise a stale "ghost" folder stays on the home
+        // screen while opening it shows nothing.
+        //
+        // To avoid re-introducing the duration-chip flash, carry over any
+        // already-known duration from the currently displayed (cached) list,
+        // keyed by path, before publishing. Only folders with no known duration
+        // keep 0 and show the "--:--" placeholder until background enrichment
+        // fills them in — that is a genuine data change, not a flash.
+        val displayedByPath = _allVideoFolders.value.associateBy { it.path }
+        val mergedFolders =
+          fastFolders.map { fast ->
+            if (fast.totalDuration > 0) {
+              fast
+            } else {
+              val known = displayedByPath[fast.path]
+              if (known != null && known.totalDuration > 0) {
+                fast.copy(totalDuration = known.totalDuration)
+              } else {
+                fast
+              }
+            }
+          }
+        _allVideoFolders.value = mergedFolders
         _hasCompletedInitialLoad.value = true
         _isLoading.value = false
 
         // Phase 2: enrich folder durations in the background (chunked + cached)
-        val needsEnrich = fastFolders.any { it.totalDuration <= 0 }
+        val needsEnrich = mergedFolders.any { it.totalDuration <= 0 }
         if (needsEnrich) {
           val enriched = repo.enrichVideoFolders(
             context = getApplication(),
-            folders = fastFolders,
+            folders = mergedFolders,
           )
           // Compare by displayed fields, not object identity. Only publish when
           // something the user actually sees changed; identical data means the
