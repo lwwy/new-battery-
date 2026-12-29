@@ -5,7 +5,6 @@ import android.os.Environment
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -446,21 +445,14 @@ private fun VideoListContent(
   onReorder: (Int, Int) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  // MT-Manager style pure refresh on sort change: rows snap straight into
-  // their new slots with no fade, no translation and no scroll reset.
-  // remember(sortKey) recreates this state on the very frame the sort key
-  // changes, so snap() is active immediately without waiting for a
-  // LaunchedEffect to write a flag (which let spring animations sneak in).
+  // Windows Explorer "Refresh" style: when the sort mode/order changes, every
+  // row key is regenerated so the whole visible list is disposed and laid out
+  // fresh in one pass. No row is reused, so there is no placement/spring
+  // interpolation and no per-row sliding — the list simply redraws as a whole.
+  // Drag-to-reorder never touches sortKey, so its keys stay stable and the
+  // soft displacement spring keeps working unchanged.
   val sortKey = Pair(videoSortType, videoSortOrder)
-  val snapOnSortChange = remember(sortKey) { mutableStateOf(true) }
-  LaunchedEffect(sortKey, snapOnSortChange) {
-    // Let LazyColumn finish one instant relayout, then restore the spring used
-    // for drag-to-reorder displacement. Dragging only changes customOrder and
-    // never touches sortKey, so its animation is unaffected.
-    withFrameNanos {}
-    withFrameNanos {}
-    snapOnSortChange.value = false
-  }
+  val rowKeyPrefix = remember(sortKey) { "${sortKey.first.name}_${sortKey.second.name}_" }
 
   val thumbnailRepository = koinInject<ThumbnailRepository>()
   val gesturePreferences = koinInject<GesturePreferences>()
@@ -517,21 +509,24 @@ private fun VideoListContent(
 
       // Remember the visible scroll position on the exact frame the sort key
       // changes (composition happens before layout, so this is still the old
-      // position). If LazyList's scroll anchoring drifts while rows snap to
-      // their new slots, restore it — the user should stay at the same place.
+      // position). Request it during composition so the freshly keyed list is
+      // laid out at the same place on its very first frame, with no "jump to
+      // top then jump back" flicker; the frame guard below catches any later
+      // drift from LazyList scroll anchoring.
       val sortScrollAnchor =
         remember(sortKey) {
-          listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+          val anchor =
+            listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset.coerceAtLeast(0)
+          listState.requestScrollToItem(anchor.first, anchor.second)
+          anchor
         }
       LaunchedEffect(sortKey, sortScrollAnchor) {
         withFrameNanos {}
         withFrameNanos {}
-        val targetIndex = sortScrollAnchor.first
-        val targetOffset = sortScrollAnchor.second.coerceAtLeast(0)
-        if (listState.firstVisibleItemIndex != targetIndex ||
-          listState.firstVisibleItemScrollOffset != targetOffset
+        if (listState.firstVisibleItemIndex != sortScrollAnchor.first ||
+          listState.firstVisibleItemScrollOffset != sortScrollAnchor.second
         ) {
-          listState.scrollToItem(targetIndex, targetOffset)
+          listState.scrollToItem(sortScrollAnchor.first, sortScrollAnchor.second)
         }
       }
 
@@ -628,7 +623,7 @@ private fun VideoListContent(
           ) {
             items(
               count = videosWithInfo.size,
-              key = { index -> videosWithInfo[index].video.id },
+              key = { index -> rowKeyPrefix + videosWithInfo[index].video.id },
             ) { index ->
               val videoWithInfo = videosWithInfo[index]
               val isRecentlyPlayed = recentlyPlayedFilePath?.let { videoWithInfo.video.path == it } ?: false
@@ -662,11 +657,8 @@ private fun VideoListContent(
               // so it still follows the finger 1:1.
               ReorderableItem(
                 reorderableState,
-                key = videoWithInfo.video.id,
-                animateItemModifier =
-                  Modifier.animateItem(
-                    placementSpec = if (snapOnSortChange.value) snap() else reorderPlacementSpec,
-                  ),
+                key = rowKeyPrefix + videoWithInfo.video.id,
+                animateItemModifier = Modifier.animateItem(placementSpec = reorderPlacementSpec),
               ) { isDragging ->
                 Row(
                   modifier =
