@@ -320,11 +320,11 @@ fun FileSystemBrowserScreen(path: String? = null) {
               onSearch = { },
               expanded = false,
               onExpandedChange = { },
-              placeholder = { Text("Search in ${breadcrumbs.lastOrNull()?.name ?: "folder"}...") },
+              placeholder = { Text("在 ${breadcrumbs.lastOrNull()?.name ?: "文件夹"} 中搜索...") },
               leadingIcon = {
                 Icon(
                   imageVector = Icons.Filled.Search,
-                  contentDescription = "Search",
+                  contentDescription = "搜索",
                 )
               },
               trailingIcon = {
@@ -336,7 +336,7 @@ fun FileSystemBrowserScreen(path: String? = null) {
                 ) {
                   Icon(
                     imageVector = Icons.Filled.Close,
-                    contentDescription = "Cancel",
+                    contentDescription = "取消",
                   )
                 }
               },
@@ -359,7 +359,7 @@ fun FileSystemBrowserScreen(path: String? = null) {
             if (isAtRoot) {
               stringResource(app.marlboroadvance.mpvex.R.string.app_name)
             } else {
-              breadcrumbs.lastOrNull()?.name ?: "Tree View"
+              breadcrumbs.lastOrNull()?.name ?: "树状视图"
             },
           isInSelectionMode = isInSelectionMode,
           selectedCount = selectedCount,
@@ -892,7 +892,7 @@ private fun FileSystemBrowserContent(
       ) {
         EmptyState(
           icon = Icons.Filled.Folder,
-          title = "Error loading directory",
+          title = "目录加载失败",
           message = error,
         )
       }
@@ -905,8 +905,8 @@ private fun FileSystemBrowserContent(
       ) {
         EmptyState(
           icon = Icons.Filled.FolderOpen,
-          title = "Empty folder",
-          message = "This folder contains no videos or subfolders",
+          title = "空文件夹",
+          message = "此文件夹中没有视频或子文件夹",
         )
       }
     }
@@ -1035,7 +1035,7 @@ private fun FileSystemSortDialog(
     SortDialog(
       isOpen = isOpen,
       onDismiss = onDismiss,
-      title = "Sort & View Options",
+      title = "排序与视图选项",
       sortType = folderSortType.displayName,
       onSortTypeChange = { typeName ->
         app.marlboroadvance.mpvex.preferences.FolderSortType.entries.find { it.displayName == typeName }?.let {
@@ -1062,17 +1062,17 @@ private fun FileSystemSortDialog(
       getLabelForType = { type, _ ->
         when (type) {
           app.marlboroadvance.mpvex.preferences.FolderSortType.Title.displayName -> Pair("A-Z", "Z-A")
-          app.marlboroadvance.mpvex.preferences.FolderSortType.Date.displayName -> Pair("Oldest", "Newest")
-          app.marlboroadvance.mpvex.preferences.FolderSortType.Size.displayName -> Pair("Smallest", "Largest")
-          else -> Pair("Asc", "Desc")
+          app.marlboroadvance.mpvex.preferences.FolderSortType.Date.displayName -> Pair("最旧", "最新")
+          app.marlboroadvance.mpvex.preferences.FolderSortType.Size.displayName -> Pair("最小", "最大")
+          else -> Pair("升序", "降序")
         }
       },
       showSortOptions = true, // Enable sorting for Tree View
       viewModeSelector =
         ViewModeSelector(
-          label = "View Mode",
-          firstOptionLabel = "Folder View",
-          secondOptionLabel = "Tree View",
+          label = "视图模式",
+          firstOptionLabel = "文件夹视图",
+          secondOptionLabel = "树状视图",
           firstOptionIcon = Icons.Filled.ViewModule,
           secondOptionIcon = Icons.Filled.AccountTree,
           isFirstOptionSelected = folderViewMode == app.marlboroadvance.mpvex.preferences.FolderViewMode.AlbumView,
@@ -1089,42 +1089,42 @@ private fun FileSystemSortDialog(
       visibilityToggles =
         listOf(
           VisibilityToggle(
-            label = "Full Name",
+            label = "完整名称",
             checked = unlimitedNameLines,
             onCheckedChange = { appearancePreferences.unlimitedNameLines.set(it) },
           ),
           VisibilityToggle(
-            label = "Path",
+            label = "路径",
             checked = showFolderPath,
             onCheckedChange = { browserPreferences.showFolderPath.set(it) },
           ),
           VisibilityToggle(
-            label = "Total Videos",
+            label = "视频总数",
             checked = showTotalVideosChip,
             onCheckedChange = { browserPreferences.showTotalVideosChip.set(it) },
           ),
           VisibilityToggle(
-            label = "Folder Size",
+            label = "文件夹大小",
             checked = showTotalSizeChip,
             onCheckedChange = { browserPreferences.showTotalSizeChip.set(it) },
           ),
           VisibilityToggle(
-            label = "Size",
+            label = "大小",
             checked = showSizeChip,
             onCheckedChange = { browserPreferences.showSizeChip.set(it) },
           ),
           VisibilityToggle(
-            label = "Resolution",
+            label = "分辨率",
             checked = showResolutionChip,
             onCheckedChange = { browserPreferences.showResolutionChip.set(it) },
           ),
           VisibilityToggle(
-            label = "Framerate",
+            label = "帧率",
             checked = showFramerateInResolution,
             onCheckedChange = { browserPreferences.showFramerateInResolution.set(it) },
           ),
           VisibilityToggle(
-            label = "Progress Bar",
+            label = "进度条",
             checked = showProgressBar,
             onCheckedChange = { browserPreferences.showProgressBar.set(it) },
           ),
@@ -1214,8 +1214,8 @@ private fun FileSystemSearchContent(
       ) {
         EmptyState(
           icon = Icons.Filled.Search,
-          title = "Search files and folders",
-          message = "Enter a search term to find videos and folders recursively",
+          title = "搜索文件和文件夹",
+          message = "输入关键词递归搜索视频和文件夹",
         )
       }
     }
@@ -1229,8 +1229,8 @@ private fun FileSystemSearchContent(
       ) {
         EmptyState(
           icon = Icons.Filled.Search,
-          title = "No results found",
-          message = "Try a different search term",
+          title = "没有结果",
+          message = "试试其他关键词",
         )
       }
     }
