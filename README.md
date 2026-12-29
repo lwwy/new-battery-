@@ -5,6 +5,9 @@
 [![GitHub all releases](https://img.shields.io/github/downloads/marlboro-advance/mpvex/total?logo=github&cacheSeconds=3600)](https://github.com/marlboro-advance/mpvex/releases/latest)
 
 
+> **本仓库本地改动记录 / Local changes**：主线为 `main`，`preview` 包版本号为 `1.2.0-<commit 数>`（当前版本见 [CHANGELOG.md](CHANGELOG.md)）。
+> 开发者请先阅读 [CHANGELOG.md](CHANGELOG.md)（按版本与批次的改动总览）和 [docs/DEVELOPMENT_NOTES.md](docs/DEVELOPMENT_NOTES.md)（根因、实现细节与回归验证清单）。
+
 **mpvExtended is a fork of [mpv-android](https://github.com/mpv-android/mpv-android), built on the libmpv library. It aims
 to combine the powerful features of mpv with an easy to use interface and additional
 features.**

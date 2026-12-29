@@ -1,0 +1,86 @@
+# 改动记录（CHANGELOG）
+
+本文件记录 `main` 分支相对上游 mpvExtended 的全部本地改动。详细设计动机、根因分析与验证步骤见 [docs/DEVELOPMENT_NOTES.md](docs/DEVELOPMENT_NOTES.md)。
+
+> 注：版本号等于当前 commit 数，纯文档提交也会使版本号 +1；最后一次功能/修复提交为 `a586268`（`1.2.0-127`），实际安装包版本以构建输出为准。
+
+## 分支与版本约定
+
+- 唯一主线分支：`main`（原 `fix/sort-consistency-batch1`，已改名；原 `beta`、`master`、`1.2`、`feat/player-controls-polish` 已清理）。
+- `preview` 构建变体的 `versionNameSuffix = "-${getCommitCount()}"`，即 `1.2.0-<git rev-list --count HEAD>`。版本号严格跟随提交数递增，禁止使用 `BUILD_REVISION` 或本地浅 clone 计数。
+- CI：`/.github/workflows/preview.yml`，仅手动触发 `workflow_dispatch`，`fetch-depth: 0` 保证完整历史，仅产出 `arm64-v8a`。
+
+## 版本 · 提交对照表
+
+| 版本后缀 | Commit | 日期 | 主题 | 主要改动文件 |
+|---|---|---|---|---|
+| 114 | `0fb8e1f` | 12-06 | 播放器控制优化基线 | PlayerActivity / PlayerViewModel 等 |
+| **115** | `94210e5` | 12-06 | **第一批：中文自然排序 + 播放队列一致性** | `SortUtils.kt`、`MediaUtils.kt`、`VideoListScreen.kt`、`FolderListScreen.kt`、`FileSystemBrowserScreen.kt`、`SelectionManager.kt`、`PlayerActivity.kt` |
+| 116 | `e2b1c68` | 12-06 | 清理多余 workflow，仅保留 `preview.yml` | `.github/workflows/` |
+| **117** | `480dfeb` | 12-07 | **第二/三/四批：时长懒加载、拖动自定义排序、边缘自动滚动逐帧连续** | `MediaFileRepository.kt`、`VideoMetadataCacheRepository.kt`、`BrowserPreferences.kt`、`FolderListViewModel.kt`、`VideoListViewModel.kt`、`VideoListScreen.kt`、`SmoothScrollState.kt`、`SortDialog.kt`、`FileSystemBrowserViewModel.kt`、`PlayerViewModel.kt`、`SortUtils.kt`、`app/build.gradle.kts` |
+| 118 | `2babad6` | 12-10 | 版本号恢复纯 commit 数 | `app/build.gradle.kts` |
+| 119 | `b71e3ca` | 12-10 | 快显阶段读取 Room 元数据缓存填时长 | `MediaFileRepository.kt` |
+| 120 | `0006019` | 12-10 | 修正部分缓存命中误判，确保后台富化仍执行 | `MediaFileRepository.kt` |
+| **121** | `cfa983c` | 12-11 | **首页时长 chip 闪动修复（方案 A+C）** | `FolderListViewModel.kt`、`FolderCard.kt` |
+| **122** | `5da269c` | 12-12 | **幽灵文件夹修复** | `FolderListViewModel.kt` |
+| 123 | `ff310c6` | 12-30 | MT 风格排序刷新动画初版、拖动抬升反馈、O(n) 排序映射 | `VideoListScreen.kt` |
+| **124** | `de7ca34` | 12-30 | **共用排序弹窗紧凑化 + 标题字号收紧** | `SortDialog.kt` |
+| 125 | `d187249` | 12-30 | 纯刷新式排序切换（去淡入位移） | `VideoListScreen.kt` |
+| 126 | `252237c` | 12-30 | 排序刷新锁定滚动位置 | `VideoListScreen.kt` |
+| **127** | `a586268` | 12-30 | **Windows 刷新式：整表换代重绘 + 锁滚动位置（当前版本）** | `VideoListScreen.kt` |
+
+## 按批次说明
+
+### 第一批 · 排序与播放一致性（115）
+
+- 中文文件名改用 `Collator(Locale.SIMPLIFIED_CHINESE)` + `BigInteger` 的自然序比较（`SortUtils.NaturalOrderComparator`），解决 `video2.mp4` 排在 `video10.mp4` 之后的问题；文件夹、文件系统浏览器同步受益。
+- 视频列表、文件夹列表、文件系统浏览器点击播放时，统一走 `MediaUtils.playVideos(...)`，传入**当前 UI 显示的排序结果**，保证播放队列顺序与列表所见一致。
+- 顺带收敛 `SelectionManager` 与 `PlayerActivity` 中的排序入口。
+
+### 第二 / 三 / 四批 · 性能与拖动体验（117）
+
+- **时长 / 元数据懒加载**：首页与文件夹列表首屏改为只做快扫（不解析 MediaInfo），元数据通过 Room `VideoMetadataCacheRepository` 批量读取，耗时的解析放到后台富化阶段。
+- **自定义拖动排序**：新增 `VideoSortType.Custom`，按 `bucketId` 在 DataStore 持久化 path 顺序；列表接入 `sh.calvin.reorderable` 3.0.0，拖动只出现在自定义模式，保留原有长按/点击选择手势。
+- **柔和避让 + 5 图标不挤**：`ReorderableItem` 单一 `animateItem(placementSpec = spring(NoBouncy, StiffnessMediumLow))`；排序弹窗 `FlowRow(maxItemsInEachRow = 4)` + 48dp 方块。
+- **边缘自动滚动逐帧连续**：反编译确认 reorderable 内部按 100ms 分段 `animateScrollBy`，段间有调度空档；新增 `SmoothScrollState` 仅包装传给 `rememberScroller` 的 `ScrollableState`，逐帧消费 delta 并用衰减残速填补空档，避免「一格一格跳」。
+
+### 首页时长闪动与幽灵文件夹（119 ~ 122）
+
+- 119 / 120：快扫阶段读 `getCachedMetadataBatch()`；仅当**该文件夹全部视频**都命中缓存时才把累加时长作为首屏值，否则保留 0 让后台富化继续。
+- 121（方案 A+C）：有缓存热启动时跳过 `duration=0` 的中间态发射，富化后按显示字段 `sameDisplayData()` 比较才重绘；`FolderCard` 时长 chip 常驻 `--:--` 占位。
+- 122：121 的 `hadCachedFolders` 拦截导致真实快扫集合变化被挡住，删除录屏文件后首页仍显示空文件夹。改为**始终发射真实快扫集合**，发射前按 `path` 从当前显示缓存补回已有时长，兼顾集合正确性与 chip 不闪。
+
+### 排序动画迭代（123 ~ 127）
+
+| 版本 | 做法 | 结果 |
+|---|---|---|
+| 123 | `snap()` + 整表 150ms `alpha 0.55→1` + 8dp 位移；`isSortChanging` 由 `LaunchedEffect` 写回 | 视觉像「抖动」；`spring` 抢跑会把顶部行带向新槽位，列表跟着跳到底部 |
+| 124 | 共用排序弹窗全面紧凑化（见下） | 弹窗高度约降 50% |
+| 125 | 删除整表淡入位移，`remember(sortKey)` 同帧启用 `snap()` | 仍有逐行重排感与锚定漂移 |
+| 126 | 两帧后 `scrollToItem` 校正滚动位置 | 跳底问题解决，但仍像逐行重排「抖」 |
+| **127** | **排序切换时所有行 key 换代（`${sortType}_${sortOrder}_${video.id}`），整表一次性销毁重建；composition 阶段 `requestScrollToItem` 锁位置** | **整表瞬时重绘、零逐行动画、位置不变；验证通过** |
+
+关键认知：只改 `placementSpec` 不够，只要 `items(key = video.id)` 不变，Compose 就会复用旧行并做位置插值。Windows 右键刷新的本质是「整表作废重绘」，必须让旧 key 全部消失。
+
+### 排序弹窗紧凑化（124，三处共用）
+
+只改 `ui/browser/dialogs/SortDialog.kt`，视频列表、首页、文件系统浏览器同步生效：
+
+| 位置 | 改动前 | 改动后 |
+|---|---|---|
+| 容器 | `AlertDialog` + 空按钮栏 | `BasicAlertDialog` + `Surface`，右上角 ✕ 关闭 |
+| 标题 | `headlineSmall` 32sp | `titleMedium` 16sp Medium |
+| 排序方式 | 48dp 方块 + 下方文字（4+1 两行） | 36dp「18dp 图标 + 14sp 文字」Chip（3+2 两行） |
+| 顺序 / 视图模式 | 独立标题 + 全宽 40dp `SegmentedButton` | 行内 12sp 标签 + 两个 36dp 方向 Chip |
+| 区块标题 / 显示字段 | 16sp / 14sp | 14sp / 12sp |
+| 间距 | 块距 16dp、标题距 12dp | 10dp / 6dp，容器 padding 20×12dp |
+
+预估高度：视频列表 ~600dp → ~300dp；首页相册视图 ~590dp → ~280dp；首页文件夹视图 ~380dp → ~200dp。
+
+## 分支整理记录
+
+整理前 5 条分支：`beta`（默认，265）、`master`（260）、`1.2`（111）、`feat/player-controls-polish`（115）、`fix/sort-consistency-batch1`（127）。
+
+- `1.2` 是 127 的严格祖先；`feat/player-controls-polish` 的 3 笔播放器优化已全部包含在 127 中，唯一独有的 CI 简化提交与 127 的 `e2b1c68` 等价。
+- `master` 是旧 `beta` 的祖先；旧 `beta` 与当前工作线自 `a16f8f5`（2025-12-25）起分叉 230 vs 92 提交、54 文件差异，直接 merge 会大规模冲突，且版本号会从 127 跳到 265+。
+- 因此把当前工作线设为默认分支并改名为 `main`，删除其余 4 条分支。CI 仅 `workflow_dispatch` 触发，不受分支名影响。
