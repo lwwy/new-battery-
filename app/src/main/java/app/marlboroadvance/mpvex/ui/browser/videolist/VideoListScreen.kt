@@ -3,9 +3,14 @@ package app.marlboroadvance.mpvex.ui.browser.videolist
 import android.content.Intent
 import android.os.Environment
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +21,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.CalendarToday
@@ -42,6 +48,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -130,9 +137,11 @@ data class VideoListScreen(
           } else {
             SortUtils.sortVideos(allVideos, videoSortType, videoSortOrder)
           }
-        // Maintain the playback info mapping
+        // Maintain the playback info mapping in O(n) instead of O(n^2):
+        // a repeated linear find() on every sort change stalled large folders.
+        val infoById = videosWithPlaybackInfo.associateBy { it.video.id }
         sortedVideos.map { video ->
-          videosWithPlaybackInfo.find { it.video.id == video.id } ?: VideoWithPlaybackInfo(video)
+          infoById[video.id] ?: VideoWithPlaybackInfo(video)
         }
       }
 
@@ -269,6 +278,8 @@ data class VideoListScreen(
         },
         onVideoLongClick = { video -> selectionManager.toggle(video) },
         isCustomSort = isCustomSort,
+        videoSortType = videoSortType,
+        videoSortOrder = videoSortOrder,
         onReorder = { from, to ->
           val newOrder = sortedVideosWithInfo.map { it.video.path }.toMutableList()
           if (from in newOrder.indices && to in newOrder.indices && from != to) {
@@ -432,9 +443,32 @@ private fun VideoListContent(
   onVideoClick: (Video) -> Unit,
   onVideoLongClick: (Video) -> Unit,
   isCustomSort: Boolean,
+  videoSortType: VideoSortType,
+  videoSortOrder: SortOrder,
   onReorder: (Int, Int) -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  // MT-Manager style "refresh" animation when the sort mode or order changes:
+  // rows snap straight into their new positions (no cross-screen sliding) while
+  // the whole list does one brief fade + slight slide-in. Drag-to-reorder is
+  // unaffected because it only changes customOrder, not this key.
+  val sortKey = Pair(videoSortType, videoSortOrder)
+  var lastSortKey by remember { mutableStateOf(sortKey) }
+  val isSortChanging = lastSortKey != sortKey
+  // Recreate at 0.55f on the exact frame the sort changes so the snap and the
+  // fade start together (no "jump then dim" flicker).
+  val sortRefreshAlpha =
+    remember(sortKey) { Animatable(if (isSortChanging) 0.55f else 1f) }
+  LaunchedEffect(sortKey, sortRefreshAlpha) {
+    if (lastSortKey != sortKey) {
+      lastSortKey = sortKey
+      sortRefreshAlpha.animateTo(
+        targetValue = 1f,
+        animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
+      )
+    }
+  }
+
   val thumbnailRepository = koinInject<ThumbnailRepository>()
   val gesturePreferences = koinInject<GesturePreferences>()
   val tapThumbnailToSelect by gesturePreferences.tapThumbnailToSelect.collectAsState()
@@ -536,6 +570,13 @@ private fun VideoListContent(
             stiffness = Spring.StiffnessMediumLow,
           )
         }
+      // On a sort-mode/order change, snap rows directly to their new slots so
+      // the list refreshes as a whole (MT-Manager style) instead of animating
+      // dozens of rows across the screen. Dragging keeps the spring above.
+      val sortSnapSpec: FiniteAnimationSpec<IntOffset> = snap()
+      val activePlacementSpec =
+        if (isSortChanging) sortSnapSpec else reorderPlacementSpec
+      val sortRefreshSlidePx = with(LocalDensity.current) { 8.dp.toPx() }
 
       // Check if at top of list to hide scrollbar during pull-to-refresh
       val isAtTop by remember {
@@ -575,7 +616,13 @@ private fun VideoListContent(
         ) {
           LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize(),
+            modifier =
+              Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                  alpha = sortRefreshAlpha.value
+                  translationY = (1f - sortRefreshAlpha.value) * sortRefreshSlidePx
+                },
             contentPadding = PaddingValues(8.dp),
           ) {
             items(
@@ -615,10 +662,28 @@ private fun VideoListContent(
               ReorderableItem(
                 reorderableState,
                 key = videoWithInfo.video.id,
-                animateItemModifier = Modifier.animateItem(placementSpec = reorderPlacementSpec),
-              ) { _ ->
+                animateItemModifier = Modifier.animateItem(placementSpec = activePlacementSpec),
+              ) { isDragging ->
                 Row(
-                  modifier = Modifier.fillMaxWidth(),
+                  modifier =
+                    Modifier
+                      .fillMaxWidth()
+                      .then(
+                        if (isDragging) {
+                          Modifier
+                            .graphicsLayer {
+                              scaleX = 1.02f
+                              scaleY = 1.02f
+                              shadowElevation = 12.dp.toPx()
+                            }
+                            .background(
+                              color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                              shape = RoundedCornerShape(12.dp),
+                            )
+                        } else {
+                          Modifier
+                        },
+                      ),
                   verticalAlignment = Alignment.CenterVertically,
                 ) {
                   VideoCard(
