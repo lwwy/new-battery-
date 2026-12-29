@@ -512,8 +512,29 @@ private fun VideoListContent(
       val listState =
         rememberLazyListState(
           initialFirstVisibleItemIndex = initialScrollIndex,
-          initialFirstVisibleItemScrollOffset = -200,
+          initialFirstVisibleItemScrollOffset = 0,
         )
+
+      // Remember the visible scroll position on the exact frame the sort key
+      // changes (composition happens before layout, so this is still the old
+      // position). If LazyList's scroll anchoring drifts while rows snap to
+      // their new slots, restore it — the user should stay at the same place.
+      val sortScrollAnchor =
+        remember(sortKey) {
+          listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+        }
+      LaunchedEffect(sortKey, sortScrollAnchor) {
+        withFrameNanos {}
+        withFrameNanos {}
+        val targetIndex = sortScrollAnchor.first
+        val targetOffset = sortScrollAnchor.second.coerceAtLeast(0)
+        if (listState.firstVisibleItemIndex != targetIndex ||
+          listState.firstVisibleItemScrollOffset != targetOffset
+        ) {
+          listState.scrollToItem(targetIndex, targetOffset)
+        }
+      }
+
       val coroutineScope = rememberCoroutineScope()
 
       // Auto-scroll / reorder changes item `index` on every frame. Prefetch
