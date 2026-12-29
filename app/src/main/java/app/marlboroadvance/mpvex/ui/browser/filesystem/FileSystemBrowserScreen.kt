@@ -5,8 +5,6 @@ import android.content.Intent
 import android.os.Environment
 import android.util.Log
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -78,9 +76,7 @@ import app.marlboroadvance.mpvex.ui.browser.dialogs.RenameDialog
 import app.marlboroadvance.mpvex.ui.browser.dialogs.SortDialog
 import app.marlboroadvance.mpvex.ui.browser.dialogs.ViewModeSelector
 import app.marlboroadvance.mpvex.ui.browser.dialogs.VisibilityToggle
-import app.marlboroadvance.mpvex.ui.browser.fab.MediaActionFab
 import app.marlboroadvance.mpvex.ui.browser.selection.rememberSelectionManager
-import app.marlboroadvance.mpvex.ui.browser.sheets.PlayLinkSheet
 import app.marlboroadvance.mpvex.ui.browser.states.EmptyState
 import app.marlboroadvance.mpvex.ui.browser.states.PermissionDeniedState
 import app.marlboroadvance.mpvex.ui.preferences.PreferencesScreen
@@ -135,7 +131,6 @@ fun FileSystemBrowserScreen(path: String? = null) {
   val coroutineScope = rememberCoroutineScope()
   val browserPreferences = koinInject<BrowserPreferences>()
   val playerPreferences = koinInject<app.marlboroadvance.mpvex.preferences.PlayerPreferences>()
-  val advancedPreferences = koinInject<app.marlboroadvance.mpvex.preferences.AdvancedPreferences>()
   val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
 
   // ViewModel - use path parameter if provided, otherwise show roots
@@ -157,16 +152,12 @@ fun FileSystemBrowserScreen(path: String? = null) {
   val isAtRoot by viewModel.isAtRoot.collectAsState()
   val breadcrumbs by viewModel.breadcrumbs.collectAsState()
   val playlistMode by playerPreferences.playlistMode.collectAsState()
-  val enableRecentlyPlayed by advancedPreferences.enableRecentlyPlayed.collectAsState()
   val itemsWereDeletedOrMoved by viewModel.itemsWereDeletedOrMoved.collectAsState()
 
   // UI State
   val listState = rememberLazyListState()
   val isRefreshing = remember { mutableStateOf(false) }
-  val showLinkDialog = remember { mutableStateOf(false) }
   val sortDialogOpen = rememberSaveable { mutableStateOf(false) }
-  var fabMenuExpanded by rememberSaveable { mutableStateOf(false) }
-  var hasRecentlyPlayed by remember { mutableStateOf(false) }
   val deleteDialogOpen = rememberSaveable { mutableStateOf(false) }
   val renameDialogOpen = rememberSaveable { mutableStateOf(false) }
   val addToPlaylistDialogOpen = rememberSaveable { mutableStateOf(false) }
@@ -221,37 +212,6 @@ fun FileSystemBrowserScreen(path: String? = null) {
     PermissionUtils.handleStoragePermission(
       onPermissionGranted = { viewModel.refresh() },
     )
-
-  // File picker
-  val filePicker =
-    rememberLauncherForActivityResult(
-      contract = ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-      uri?.let {
-        runCatching {
-          context.contentResolver.takePersistableUriPermission(
-            it,
-            Intent.FLAG_GRANT_READ_URI_PERMISSION,
-          )
-        }
-        MediaUtils.playFile(it.toString(), context, "open_file")
-      }
-    }
-
-  // Effects
-  LaunchedEffect(Unit) {
-    hasRecentlyPlayed =
-      app.marlboroadvance.mpvex.utils.history.RecentlyPlayedOps
-        .hasRecentlyPlayed()
-  }
-
-  LaunchedEffect(fabMenuExpanded) {
-    if (fabMenuExpanded) {
-      hasRecentlyPlayed =
-        app.marlboroadvance.mpvex.utils.history.RecentlyPlayedOps
-          .hasRecentlyPlayed()
-    }
-  }
 
   // Listen for lifecycle resume events
   DisposableEffect(lifecycleOwner) {
@@ -529,75 +489,7 @@ fun FileSystemBrowserScreen(path: String? = null) {
       }
     },
     floatingActionButton = {
-      if (isAtRoot && items.isNotEmpty()) {
-        MediaActionFab(
-          listState = listState,
-          hasRecentlyPlayed = true,
-          enableRecentlyPlayed = enableRecentlyPlayed,
-          onOpenFile = { filePicker.launch(arrayOf("*/*")) },
-          onPlayRecentlyPlayed = {
-            val ctx = context
-            coroutineScope.launch {
-              val lastPlayedEntity = app.marlboroadvance.mpvex.utils.history.RecentlyPlayedOps.getLastPlayedEntity()
-              if (lastPlayedEntity != null) {
-                if (lastPlayedEntity.playlistId != null) {
-                  // Play full playlist from most recent video
-                  val playlistRepository =
-                    org.koin.java.KoinJavaComponent.get<app.marlboroadvance.mpvex.database.repository.PlaylistRepository>(
-                      app.marlboroadvance.mpvex.database.repository.PlaylistRepository::class.java,
-                    )
-                  // Using MediaFileRepository singleton directly
-                  val playlistItems = playlistRepository.getPlaylistItems(lastPlayedEntity.playlistId)
-                  if (playlistItems.isNotEmpty()) {
-                    val pathToBucketMap = mutableMapOf<String, String>()
-                    val bucketIds = mutableSetOf<String>()
-                    playlistItems.forEach { item ->
-                      val file = java.io.File(item.filePath)
-                      val parentPath = file.parent
-                      if (parentPath != null) {
-                        val normalizedPath = parentPath.replace("\\", "/")
-                        pathToBucketMap[item.filePath] = normalizedPath
-                        bucketIds.add(normalizedPath)
-                      }
-                    }
-                    val allVideos = app.marlboroadvance.mpvex.repository.MediaFileRepository.getVideosForBuckets(ctx, bucketIds)
-                    val videos =
-                      playlistItems.mapNotNull { item -> allVideos.find { video -> video.path == item.filePath } }
-                    if (videos.isNotEmpty()) {
-                      val mostRecentItem = playlistItems.filter { it.lastPlayedAt > 0 }.maxByOrNull { it.lastPlayedAt }
-                      val startIndex = mostRecentItem?.let { videos.indexOfFirst { v -> v.path == it.filePath } } ?: 0
-                      val validStartIndex = if (startIndex >= 0) startIndex else 0
-                      val uris = videos.map { it.uri }
-                      val intent =
-                        android.content.Intent(ctx, app.marlboroadvance.mpvex.ui.player.PlayerActivity::class.java)
-                          .apply {
-                            action = android.content.Intent.ACTION_VIEW
-                            data = uris[validStartIndex]
-                            putParcelableArrayListExtra("playlist", java.util.ArrayList(uris))
-                            putExtra("playlist_index", validStartIndex)
-                            putExtra("launch_source", "playlist")
-                            putExtra("playlist_id", lastPlayedEntity.playlistId)
-                          }
-                      ctx.startActivity(intent)
-                    }
-                  }
-                } else {
-                  // Just play the single video
-                  app.marlboroadvance.mpvex.utils.media.MediaUtils.playFile(
-                    lastPlayedEntity.filePath,
-                    ctx,
-                    "recently_played_button",
-                  )
-                }
-              }
-            }
-          },
-          onPlayLink = { showLinkDialog.value = true },
-          expanded = fabMenuExpanded,
-          onExpandedChange = { fabMenuExpanded = it },
-          modifier = Modifier.padding(bottom = 75.dp),
-        )
-      }
+      // 悬浮播放按钮已移除，与首页文件夹视图保持一致
     },
   ) { padding ->
     when (permissionState.status) {
@@ -614,7 +506,6 @@ fun FileSystemBrowserScreen(path: String? = null) {
               MediaUtils.playFile(video, context, "search")
             },
             onFolderClick = { folder ->
-              fabMenuExpanded = false
               backstack.add(FileSystemDirectoryScreen(folder.path))
               isSearching = false
               searchQuery = ""
@@ -638,7 +529,6 @@ fun FileSystemBrowserScreen(path: String? = null) {
             if (isInSelectionMode) {
               folderSelectionManager.toggle(folder)
             } else {
-              fabMenuExpanded = false
               backstack.add(FileSystemDirectoryScreen(folder.path))
             }
           },
@@ -685,12 +575,6 @@ fun FileSystemBrowserScreen(path: String? = null) {
     }
 
     // Dialogs
-    PlayLinkSheet(
-      isOpen = showLinkDialog.value,
-      onDismiss = { showLinkDialog.value = false },
-      onPlayLink = { url -> MediaUtils.playFile(url, context, "play_link") },
-    )
-
     FileSystemSortDialog(
       isOpen = sortDialogOpen.value,
       onDismiss = { sortDialogOpen.value = false },

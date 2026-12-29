@@ -2,7 +2,7 @@
 
 本文件记录 `main` 分支相对上游 mpvExtended 的全部本地改动。详细设计动机、根因分析与验证步骤见 [docs/DEVELOPMENT_NOTES.md](docs/DEVELOPMENT_NOTES.md)。
 
-> 注：版本号等于当前 commit 数，纯文档提交也会使版本号 +1；最后一次功能/修复提交为 `a586268`（`1.2.0-127`），实际安装包版本以构建输出为准。
+> 注：版本号等于当前 commit 数，纯文档提交也会使版本号 +1；最后一次功能/修复提交见下表加粗行，实际安装包版本以构建输出为准。
 
 ## 分支与版本约定
 
@@ -29,7 +29,9 @@
 | 126 | `252237c` | 12-30 | 排序刷新锁定滚动位置 | `VideoListScreen.kt` |
 | **127** | `a586268` | 12-30 | **Windows 刷新式：整表换代重绘 + 锁滚动位置** | `VideoListScreen.kt` |
 | 128 | `b576687` | 12-30 | 补齐本地改动记录（CHANGELOG / 技术说明 / README 入口） | `README.md`、`CHANGELOG.md`、`docs/DEVELOPMENT_NOTES.md` |
-| **129** | `781b75a` | 12-30 | **树状视图排序弹窗与页面提示统一中文化（当前版本）** | `FileSystemBrowserScreen.kt` |
+| **129** | `781b75a` | 12-30 | **树状视图排序弹窗与页面提示统一中文化** | `FileSystemBrowserScreen.kt` |
+| 130 | `78e969b` | 12-30 | 补记 128/129 改动与树状视图文案维护注意 | `CHANGELOG.md`、`docs/DEVELOPMENT_NOTES.md` |
+| **131** | 本提交 | 12-30 | **树状视图隐藏右下角悬浮播放按钮，与文件夹视图一致** | `FileSystemBrowserScreen.kt`、`CHANGELOG.md`、`docs/DEVELOPMENT_NOTES.md` |
 
 ## 按批次说明
 
@@ -85,6 +87,12 @@
 
 - 弹窗：`Sort & View Options` → 「排序与视图选项」，`Oldest/Newest` → 「最旧/最新」，`Smallest/Largest` → 「最小/最大」，`View Mode / Folder View / Tree View` → 「视图模式 / 文件夹视图 / 树状视图」，8 个显示字段改为「完整名称 / 路径 / 视频总数 / 文件夹大小 / 大小 / 分辨率 / 帧率 / 进度条」。
 - 页面：面包屑回退标题、搜索框提示与无障碍描述、目录加载失败、空文件夹、搜索空状态提示全部中文化。
+
+### 树状视图隐藏悬浮播放按钮（131）
+
+首页文件夹视图 `FolderListScreen` 早已移除右下角悬浮播放按钮，但切换到树状视图后的 `FileSystemBrowserScreen` 仍保留 `MediaActionFab`（按钮图标为 `Icons.Filled.PlayArrow`），在根目录且有条目时显示大播放图标。131 将 `floatingActionButton` 置空，与文件夹视图保持一致，并清理随之失效的死代码：`fabMenuExpanded`、`hasRecentlyPlayed`、`enableRecentlyPlayed`、`showLinkDialog` / `PlayLinkSheet`、`filePicker` / `ActivityResultContracts.OpenDocument` 及其两个 `LaunchedEffect`。
+
+> 注意：该 FAB 原来承载「打开文件 / 最近播放 / 播放链接」三个入口，隐藏后树状视图不再提供这三个悬浮入口；若日后需要恢复，应作为顶栏菜单项实现，不要单独把 FAB 加回树状视图造成两种视图不一致。
 
 ## 分支整理记录
 
