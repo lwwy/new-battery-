@@ -27,7 +27,9 @@
 | **124** | `de7ca34` | 12-30 | **共用排序弹窗紧凑化 + 标题字号收紧** | `SortDialog.kt` |
 | 125 | `d187249` | 12-30 | 纯刷新式排序切换（去淡入位移） | `VideoListScreen.kt` |
 | 126 | `252237c` | 12-30 | 排序刷新锁定滚动位置 | `VideoListScreen.kt` |
-| **127** | `a586268` | 12-30 | **Windows 刷新式：整表换代重绘 + 锁滚动位置（当前版本）** | `VideoListScreen.kt` |
+| **127** | `a586268` | 12-30 | **Windows 刷新式：整表换代重绘 + 锁滚动位置** | `VideoListScreen.kt` |
+| 128 | `b576687` | 12-30 | 补齐本地改动记录（CHANGELOG / 技术说明 / README 入口） | `README.md`、`CHANGELOG.md`、`docs/DEVELOPMENT_NOTES.md` |
+| **129** | `781b75a` | 12-30 | **树状视图排序弹窗与页面提示统一中文化（当前版本）** | `FileSystemBrowserScreen.kt` |
 
 ## 按批次说明
 
@@ -76,6 +78,13 @@
 | 间距 | 块距 16dp、标题距 12dp | 10dp / 6dp，容器 padding 20×12dp |
 
 预估高度：视频列表 ~600dp → ~300dp；首页相册视图 ~590dp → ~280dp；首页文件夹视图 ~380dp → ~200dp。
+
+### 树状视图中文化（129）
+
+首页排序弹窗点「树状视图」后，页面切换到 `FileSystemBrowserScreen`，其排序弹窗 `FileSystemSortDialog` 与页面提示是上游残留的英文硬编码，导致中英混排。129 将这套文案统一为中文，与首页 `FolderSortDialog` 术语一致：
+
+- 弹窗：`Sort & View Options` → 「排序与视图选项」，`Oldest/Newest` → 「最旧/最新」，`Smallest/Largest` → 「最小/最大」，`View Mode / Folder View / Tree View` → 「视图模式 / 文件夹视图 / 树状视图」，8 个显示字段改为「完整名称 / 路径 / 视频总数 / 文件夹大小 / 大小 / 分辨率 / 帧率 / 进度条」。
+- 页面：面包屑回退标题、搜索框提示与无障碍描述、目录加载失败、空文件夹、搜索空状态提示全部中文化。
 
 ## 分支整理记录
 

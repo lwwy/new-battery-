@@ -172,7 +172,7 @@ LaunchedEffect(sortKey, sortScrollAnchor) {
 
 改动要点：`BasicAlertDialog + Surface` 替代 `AlertDialog + 空按钮栏`，右上角 32dp ✕ 关闭；标题 `titleMedium`(16sp)；`CompactChoiceChip` 36dp 高（18dp 图标 + 14sp 文字）；「顺序」与「视图模式」用 `CompactInlineChoices` 行内前缀标签 + 两个 Chip；显示字段 `FilterChip` 12sp；内容区 `heightIn(max = 460.dp)` 可滚动，短屏不溢出。
 
-> 维护约束：三处共用同一组件，改动需兼顾英文长标签与首页文件夹视图（`showSortOptions = false`）。
+> 维护约束：三处共用同一组件，改动需兼顾长标签与首页文件夹视图（`showSortOptions = false`）。另外首页点「树状视图」后切换的是 `FileSystemBrowserScreen`，它自带独立的 `FileSystemSortDialog` 与英文硬编码页面提示；129 已将其统一为中文，后续修改「视图模式 / 显示字段」文案时需同步 `FolderListScreen.FolderSortDialog` 与 `FileSystemBrowserScreen.FileSystemSortDialog` 两处，避免出现中英混排。
 
 ---
 
