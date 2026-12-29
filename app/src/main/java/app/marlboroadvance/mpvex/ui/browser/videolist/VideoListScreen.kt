@@ -3,13 +3,10 @@ package app.marlboroadvance.mpvex.ui.browser.videolist
 import android.content.Intent
 import android.os.Environment
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -46,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -448,25 +446,20 @@ private fun VideoListContent(
   onReorder: (Int, Int) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  // MT-Manager style "refresh" animation when the sort mode or order changes:
-  // rows snap straight into their new positions (no cross-screen sliding) while
-  // the whole list does one brief fade + slight slide-in. Drag-to-reorder is
-  // unaffected because it only changes customOrder, not this key.
+  // MT-Manager style pure refresh on sort change: rows snap straight into
+  // their new slots with no fade, no translation and no scroll reset.
+  // remember(sortKey) recreates this state on the very frame the sort key
+  // changes, so snap() is active immediately without waiting for a
+  // LaunchedEffect to write a flag (which let spring animations sneak in).
   val sortKey = Pair(videoSortType, videoSortOrder)
-  var lastSortKey by remember { mutableStateOf(sortKey) }
-  val isSortChanging = lastSortKey != sortKey
-  // Recreate at 0.55f on the exact frame the sort changes so the snap and the
-  // fade start together (no "jump then dim" flicker).
-  val sortRefreshAlpha =
-    remember(sortKey) { Animatable(if (isSortChanging) 0.55f else 1f) }
-  LaunchedEffect(sortKey, sortRefreshAlpha) {
-    if (lastSortKey != sortKey) {
-      lastSortKey = sortKey
-      sortRefreshAlpha.animateTo(
-        targetValue = 1f,
-        animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
-      )
-    }
+  val snapOnSortChange = remember(sortKey) { mutableStateOf(true) }
+  LaunchedEffect(sortKey, snapOnSortChange) {
+    // Let LazyColumn finish one instant relayout, then restore the spring used
+    // for drag-to-reorder displacement. Dragging only changes customOrder and
+    // never touches sortKey, so its animation is unaffected.
+    withFrameNanos {}
+    withFrameNanos {}
+    snapOnSortChange.value = false
   }
 
   val thumbnailRepository = koinInject<ThumbnailRepository>()
@@ -570,13 +563,6 @@ private fun VideoListContent(
             stiffness = Spring.StiffnessMediumLow,
           )
         }
-      // On a sort-mode/order change, snap rows directly to their new slots so
-      // the list refreshes as a whole (MT-Manager style) instead of animating
-      // dozens of rows across the screen. Dragging keeps the spring above.
-      val sortSnapSpec: FiniteAnimationSpec<IntOffset> = snap()
-      val activePlacementSpec =
-        if (isSortChanging) sortSnapSpec else reorderPlacementSpec
-      val sortRefreshSlidePx = with(LocalDensity.current) { 8.dp.toPx() }
 
       // Check if at top of list to hide scrollbar during pull-to-refresh
       val isAtTop by remember {
@@ -616,13 +602,7 @@ private fun VideoListContent(
         ) {
           LazyColumn(
             state = listState,
-            modifier =
-              Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                  alpha = sortRefreshAlpha.value
-                  translationY = (1f - sortRefreshAlpha.value) * sortRefreshSlidePx
-                },
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(8.dp),
           ) {
             items(
@@ -662,7 +642,10 @@ private fun VideoListContent(
               ReorderableItem(
                 reorderableState,
                 key = videoWithInfo.video.id,
-                animateItemModifier = Modifier.animateItem(placementSpec = activePlacementSpec),
+                animateItemModifier =
+                  Modifier.animateItem(
+                    placementSpec = if (snapOnSortChange.value) snap() else reorderPlacementSpec,
+                  ),
               ) { isDragging ->
                 Row(
                   modifier =
