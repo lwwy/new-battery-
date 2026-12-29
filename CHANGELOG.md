@@ -31,7 +31,8 @@
 | 128 | `b576687` | 12-30 | 补齐本地改动记录（CHANGELOG / 技术说明 / README 入口） | `README.md`、`CHANGELOG.md`、`docs/DEVELOPMENT_NOTES.md` |
 | **129** | `781b75a` | 12-30 | **树状视图排序弹窗与页面提示统一中文化** | `FileSystemBrowserScreen.kt` |
 | 130 | `78e969b` | 12-30 | 补记 128/129 改动与树状视图文案维护注意 | `CHANGELOG.md`、`docs/DEVELOPMENT_NOTES.md` |
-| **131** | 本提交 | 12-30 | **树状视图隐藏右下角悬浮播放按钮，与文件夹视图一致** | `FileSystemBrowserScreen.kt`、`CHANGELOG.md`、`docs/DEVELOPMENT_NOTES.md` |
+| **131** | `8280a18` | 12-30 | **树状视图隐藏右下角悬浮播放按钮，与文件夹视图一致** | `FileSystemBrowserScreen.kt`、`CHANGELOG.md`、`docs/DEVELOPMENT_NOTES.md` |
+| **132** | 本提交 | 12-30 | **首页排序弹窗隐藏「视图模式」，默认文件夹视图** | `FolderListScreen.kt`、`CHANGELOG.md`、`docs/DEVELOPMENT_NOTES.md` |
 
 ## 按批次说明
 
@@ -93,6 +94,12 @@
 首页文件夹视图 `FolderListScreen` 早已移除右下角悬浮播放按钮，但切换到树状视图后的 `FileSystemBrowserScreen` 仍保留 `MediaActionFab`（按钮图标为 `Icons.Filled.PlayArrow`），在根目录且有条目时显示大播放图标。131 将 `floatingActionButton` 置空，与文件夹视图保持一致，并清理随之失效的死代码：`fabMenuExpanded`、`hasRecentlyPlayed`、`enableRecentlyPlayed`、`showLinkDialog` / `PlayLinkSheet`、`filePicker` / `ActivityResultContracts.OpenDocument` 及其两个 `LaunchedEffect`。
 
 > 注意：该 FAB 原来承载「打开文件 / 最近播放 / 播放链接」三个入口，隐藏后树状视图不再提供这三个悬浮入口；若日后需要恢复，应作为顶栏菜单项实现，不要单独把 FAB 加回树状视图造成两种视图不一致。
+
+### 首页隐藏视图模式（132）
+
+`BrowserPreferences.folderViewMode` 默认即为 `FolderViewMode.AlbumView`（「文件夹视图」）。首页 `FolderSortDialog` 移除 `viewModeSelector`，固定 `showSortOptions = true`，不再出现「文件夹视图 / 树状视图」切换行；标题固定为「排序与视图选项」。
+
+> 树状视图 `FileSystemSortDialog` 中的「视图模式」保留作为回退开关：若设备此前已把 `folderViewMode` 持久化成 `FileManager`，仍可从树状视图弹窗切回文件夹视图，不会卡在树状视图。首页已无进入树状视图的入口。
 
 ## 分支整理记录
 

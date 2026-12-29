@@ -14,14 +14,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Title
-import androidx.compose.material.icons.filled.ViewModule
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,7 +68,6 @@ import app.marlboroadvance.mpvex.ui.browser.cards.VideoCard
 import app.marlboroadvance.mpvex.ui.browser.components.BrowserTopBar
 import app.marlboroadvance.mpvex.ui.browser.dialogs.DeleteConfirmationDialog
 import app.marlboroadvance.mpvex.ui.browser.dialogs.SortDialog
-import app.marlboroadvance.mpvex.ui.browser.dialogs.ViewModeSelector
 import app.marlboroadvance.mpvex.ui.browser.dialogs.VisibilityToggle
 import app.marlboroadvance.mpvex.ui.browser.filesystem.FileSystemBrowserRootScreen
 import app.marlboroadvance.mpvex.ui.browser.selection.rememberSelectionManager
@@ -597,14 +594,11 @@ private fun FolderSortDialog(
   val showTotalSizeChip by browserPreferences.showTotalSizeChip.collectAsState()
   val showFolderPath by browserPreferences.showFolderPath.collectAsState()
   val unlimitedNameLines by appearancePreferences.unlimitedNameLines.collectAsState()
-  val folderViewMode by browserPreferences.folderViewMode.collectAsState()
-
-  val isAlbumView = folderViewMode == FolderViewMode.AlbumView
 
   SortDialog(
     isOpen = isOpen,
     onDismiss = onDismiss,
-    title = if (isAlbumView) "排序与视图选项" else "视图选项",
+    title = "排序与视图选项",
     sortType = sortType.displayName,
     onSortTypeChange = { typeName ->
       FolderSortType.entries.find { it.displayName == typeName }?.let(onSortTypeChange)
@@ -633,21 +627,7 @@ private fun FolderSortDialog(
         else -> Pair("升序", "降序")
       }
     },
-    showSortOptions = isAlbumView,
-    viewModeSelector =
-      ViewModeSelector(
-        label = "视图模式",
-        firstOptionLabel = "文件夹视图",
-        secondOptionLabel = "树状视图",
-        firstOptionIcon = Icons.Filled.ViewModule,
-        secondOptionIcon = Icons.Filled.AccountTree,
-        isFirstOptionSelected = folderViewMode == FolderViewMode.AlbumView,
-        onViewModeChange = { isFirstOption ->
-          browserPreferences.folderViewMode.set(
-            if (isFirstOption) FolderViewMode.AlbumView else FolderViewMode.FileManager,
-          )
-        },
-      ),
+    showSortOptions = true,
     visibilityToggles =
       listOf(
         VisibilityToggle(label = "完整名称", checked = unlimitedNameLines, onCheckedChange = {

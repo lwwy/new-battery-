@@ -167,12 +167,14 @@ LaunchedEffect(sortKey, sortScrollAnchor) {
 `SortDialog` 被三处调用：
 
 - `ui/browser/videolist/VideoListScreen.kt` → `VideoSortDialog`（5 种排序方式 + 顺序 + 5 个显示字段）
-- `ui/browser/folderlist/FolderListScreen.kt` → `FolderSortDialog`（相册视图 3 种排序方式 + 顺序 + 视图模式 + 5 个显示字段；文件夹视图 `showSortOptions = false`）
-- `ui/browser/filesystem/FileSystemBrowserScreen.kt` → `FileSystemSortDialog`（树状视图，中文标签，Chip 自动换行）
+- `ui/browser/folderlist/FolderListScreen.kt` → `FolderSortDialog`（3 种排序方式 + 顺序 + 5 个显示字段；132 起无 `viewModeSelector`，`showSortOptions = true`）
+- `ui/browser/filesystem/FileSystemBrowserScreen.kt` → `FileSystemSortDialog`（树状视图，中文标签，Chip 自动换行，保留视图模式回退开关）
 
 改动要点：`BasicAlertDialog + Surface` 替代 `AlertDialog + 空按钮栏`，右上角 32dp ✕ 关闭；标题 `titleMedium`(16sp)；`CompactChoiceChip` 36dp 高（18dp 图标 + 14sp 文字）；「顺序」与「视图模式」用 `CompactInlineChoices` 行内前缀标签 + 两个 Chip；显示字段 `FilterChip` 12sp；内容区 `heightIn(max = 460.dp)` 可滚动，短屏不溢出。
 
-> 维护约束：三处共用同一组件，改动需兼顾长标签与首页文件夹视图（`showSortOptions = false`）。另外首页点「树状视图」后切换的是 `FileSystemBrowserScreen`，它自带独立的 `FileSystemSortDialog`；129 已将其文案统一为中文，后续修改「视图模式 / 显示字段」文案时需同步 `FolderListScreen.FolderSortDialog` 与 `FileSystemBrowserScreen.FileSystemSortDialog` 两处，避免出现中英混排。
+> 维护约束：三处共用同一组件，改动需兼顾长标签；首页 `FolderSortDialog` 固定 `showSortOptions = true` 且不传 `viewModeSelector`。另外首页点「树状视图」后切换的是 `FileSystemBrowserScreen`，它自带独立的 `FileSystemSortDialog`；129 已将其文案统一为中文，后续修改「显示字段」文案时需同步 `FolderListScreen.FolderSortDialog` 与 `FileSystemBrowserScreen.FileSystemSortDialog` 两处，避免出现中英混排。
+
+> 视图模式约束：`folderViewMode` 默认 `AlbumView`（文件夹视图）。132 起首页弹窗不再提供视图模式切换，树状视图弹窗保留「文件夹视图 / 树状视图」开关用于回退，避免历史已切到 `FileManager` 的设备无法返回。不要把视图模式切换加回首页弹窗。
 
 > 悬浮按钮约束：`FolderListScreen`（131 之前）与 `FileSystemBrowserScreen`（131）的 `floatingActionButton` 均已置空，两种视图都不显示 `MediaActionFab` 大播放图标。新增首页快捷入口请走顶栏菜单，不要只在其中一种视图里把 FAB 加回来。
 
@@ -197,4 +199,5 @@ LaunchedEffect(sortKey, sortScrollAnchor) {
 | 排序切换刷新 | 在列表顶部 / 中段切换排序方式与升降序 | 整表瞬时重绘，无淡入、无位移、无逐行滑动；滚动位置保持不变 |
 | 自定义拖动 | 选「自定义」并长按拖动手柄 | 跟手、避让柔和；拖到屏幕边缘连续滚动不卡顿；顺序重启后保留 |
 | 排序弹窗 | 打开视频排序 / 首页排序 / 树状视图排序 | 弹窗紧凑、选项全部可见、窄屏不挤压、右上角 ✕ 可关闭，文案全中文 |
-| 视图切换 | 首页在「文件夹视图」与「树状视图」间切换排序弹窗的视图模式 | 两种视图右下角均无悬浮播放大图标，界面风格一致 |
+| 首页视图模式 | 打开首页排序弹窗 | 不出现「视图模式」行，默认文件夹视图，弹窗更矮 |
+| 树状视图回退 | 若此前已切到树状视图，打开其排序弹窗选「文件夹视图」 | 能正常回到首页文件夹视图，不卡住 |
