@@ -277,6 +277,26 @@ object PlayerPreferencesScreen : Screen {
           PreferenceCategory(
             title = { Text(stringResource(R.string.pref_player_display)) },
           )
+          val showOperaTitle by preferences.showOperaTitle.collectAsState()
+          SwitchPreference(
+            value = showOperaTitle,
+            onValueChange = preferences.showOperaTitle::set,
+            title = { Text("显示戏曲名（画面左侧竖排）") },
+            summary = {
+              Text(
+                if (showOperaTitle) {
+                  "仅对已标记的视频生效，从文件名读取剧名，如「豫剧 卷席筒」"
+                } else {
+                  "已标记视频也不会显示，打开开关即可启用"
+                },
+              )
+            },
+          )
+          ListItem(
+            headlineContent = { Text("管理戏曲名标记") },
+            supportingContent = { Text("批量标记画面没有烧录戏曲名的视频，或从标记中移除") },
+            modifier = Modifier.clickable { backstack.add(OperaTitleMarkManagementScreen) },
+          )
           val showSystemStatusBar by preferences.showSystemStatusBar.collectAsState()
           SwitchPreference(
             value = showSystemStatusBar,

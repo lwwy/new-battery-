@@ -2,6 +2,8 @@ package app.marlboroadvance.mpvex.ui.player.controls
 
 import android.content.res.Configuration.ORIENTATION_PORTRAIT
 import androidx.activity.compose.LocalActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -51,10 +53,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,6 +67,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -71,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import androidx.constraintlayout.compose.ConstraintLayout
 import androidx.constraintlayout.compose.Dimension
 import app.marlboroadvance.mpvex.R
+import app.marlboroadvance.mpvex.database.repository.OperaTitleMarkRepository
 import app.marlboroadvance.mpvex.preferences.AppearancePreferences
 import app.marlboroadvance.mpvex.preferences.AudioPreferences
 import app.marlboroadvance.mpvex.preferences.PlayerPreferences
@@ -90,6 +96,7 @@ import app.marlboroadvance.mpvex.ui.player.controls.components.BrightnessSlider
 import app.marlboroadvance.mpvex.ui.player.controls.components.CompactSpeedIndicator
 import app.marlboroadvance.mpvex.ui.player.controls.components.ControlsButton
 import app.marlboroadvance.mpvex.ui.player.controls.components.MultipleSpeedPlayerUpdate
+import app.marlboroadvance.mpvex.ui.player.controls.components.OperaTitleOverlay
 import app.marlboroadvance.mpvex.ui.player.controls.components.SeekbarWithTimers
 import app.marlboroadvance.mpvex.ui.player.controls.components.SpeedControlSlider
 import app.marlboroadvance.mpvex.ui.player.controls.components.TextPlayerUpdate
@@ -98,6 +105,7 @@ import app.marlboroadvance.mpvex.ui.player.controls.components.sheets.toFixed
 import app.marlboroadvance.mpvex.ui.theme.controlColor
 import app.marlboroadvance.mpvex.ui.theme.playerRippleConfiguration
 import app.marlboroadvance.mpvex.ui.theme.spacing
+import app.marlboroadvance.mpvex.utils.media.OperaTitleUtils
 import dev.vivvvek.seeker.Segment
 import `is`.xyz.mpv.MPVLib
 import `is`.xyz.mpv.Utils
@@ -176,6 +184,8 @@ fun PlayerControls(
   val playerTimeToDisappear by playerPreferences.playerTimeToDisappear.collectAsState()
   val chapters by viewModel.chapters.collectAsState(persistentListOf())
   val playlistMode by playerPreferences.playlistMode.collectAsState()
+  val sheetShown by viewModel.sheetShown.collectAsState()
+  val panelShown by viewModel.panelShown.collectAsState()
 
   val onOpenSheet: (Sheets) -> Unit = {
     viewModel.sheetShown.update { _ -> it }
@@ -283,6 +293,7 @@ fun PlayerControls(
         val seekbar = createRef()
         val (playerUpdates) = createRefs()
         val batteryIndicator = createRef()
+        val operaTitleOverlay = createRef()
 
         val isBrightnessSliderShown by viewModel.isBrightnessSliderShown.collectAsState()
         val isVolumeSliderShown by viewModel.isVolumeSliderShown.collectAsState()
@@ -302,6 +313,43 @@ fun PlayerControls(
             rawMediaTitle?.takeIf { it.isNotBlank() }
               ?: activity.getTitleForControls()
           }
+        }
+
+        // Opera title overlay: shown only when enabled and the current video is marked.
+        val showOperaTitle by playerPreferences.showOperaTitle.collectAsState()
+        val operaTitleMarks = koinInject<OperaTitleMarkRepository>()
+        val markedOperaNames by operaTitleMarks.markedNames.collectAsState()
+        val mpvVideoPath by MPVLib.propString["path"].collectAsState()
+        val videoOutWidth by MPVLib.propInt["video-out-params/dw"].collectAsState()
+        val videoOutHeight by MPVLib.propInt["video-out-params/dh"].collectAsState()
+        val operaVideoAspect by remember(videoOutWidth, videoOutHeight, mpvVideoPath) {
+          derivedStateOf {
+            val w = videoOutWidth ?: MPVLib.getPropertyInt("video-out-params/dw") ?: 0
+            val h = videoOutHeight ?: MPVLib.getPropertyInt("video-out-params/dh") ?: 0
+            if (w > 0 && h > 0) {
+              w.toFloat() / h.toFloat()
+            } else {
+              MPVLib.getPropertyDouble("video-params/aspect")?.toFloat()
+            }
+          }
+        }
+        val operaTitle = remember(mediaTitle) { OperaTitleUtils.parse(mediaTitle) }
+        val shouldShowOperaTitle by remember(showOperaTitle, mediaTitle, markedOperaNames, operaTitle) {
+          derivedStateOf {
+            showOperaTitle && mediaTitle in markedOperaNames && operaTitle.isNotBlank()
+          }
+        }
+        val localView = LocalView.current
+        val cutoutOrientation = LocalConfiguration.current.orientation
+        var operaCutoutLeftPx by remember { mutableIntStateOf(0) }
+        LaunchedEffect(localView, cutoutOrientation) {
+          fun readCutoutLeft(): Int =
+            ViewCompat.getRootWindowInsets(localView)
+              ?.getInsets(WindowInsetsCompat.Type.displayCutout())
+              ?.left ?: 0
+          operaCutoutLeftPx = readCutoutLeft()
+          withFrameNanos { }
+          operaCutoutLeftPx = readCutoutLeft()
         }
 
         val sliderDisplayDuration = 1000L
@@ -1015,10 +1063,33 @@ fun PlayerControls(
                 end.linkTo(parent.end, margin = 16.dp)
               },
         )
+
+        AnimatedVisibility(
+          visible =
+            shouldShowOperaTitle &&
+              !controlsShown &&
+              sheetShown == Sheets.None &&
+              panelShown == Panels.None,
+          enter = fadeIn(tween(200)),
+          exit = fadeOut(tween(200)),
+          modifier =
+            Modifier.constrainAs(operaTitleOverlay) {
+              linkTo(parent.start, parent.end)
+              linkTo(parent.top, parent.bottom)
+              width = Dimension.fillToConstraints
+              height = Dimension.fillToConstraints
+            },
+        ) {
+          OperaTitleOverlay(
+            title = operaTitle,
+            videoAspect = operaVideoAspect,
+            cutoutLeftPx = operaCutoutLeftPx,
+          )
+        }
       }
     }
 
-    val sheetShown by viewModel.sheetShown.collectAsState()
+
     val subtitles by viewModel.subtitleTracks.collectAsState(persistentListOf())
     val audioTracks by viewModel.audioTracks.collectAsState(persistentListOf())
     val sleepTimerTimeRemaining by viewModel.remainingTime.collectAsState()

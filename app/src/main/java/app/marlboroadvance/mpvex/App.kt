@@ -1,6 +1,7 @@
 package app.marlboroadvance.mpvex
 
 import android.app.Application
+import app.marlboroadvance.mpvex.database.repository.OperaTitleMarkRepository
 import app.marlboroadvance.mpvex.database.repository.VideoMetadataCacheRepository
 import app.marlboroadvance.mpvex.di.DatabaseModule
 import app.marlboroadvance.mpvex.di.FileManagerModule
@@ -23,6 +24,7 @@ class App :
   KoinStartup {
   private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
   private val metadataCache: VideoMetadataCacheRepository by inject()
+  private val operaTitleMarks: OperaTitleMarkRepository by inject()
 
   override fun onCreate() {
     super.onCreate()
@@ -32,6 +34,9 @@ class App :
     applicationScope.launch {
       runCatching {
         metadataCache.performMaintenance()
+      }
+      runCatching {
+        operaTitleMarks.refresh()
       }
     }
   }

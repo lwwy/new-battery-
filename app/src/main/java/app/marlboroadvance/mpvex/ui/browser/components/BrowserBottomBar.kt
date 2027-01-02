@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DriveFileRenameOutline
 import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.Title
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -29,12 +30,14 @@ fun BrowserBottomBar(
   onRenameClick: () -> Unit,
   onDeleteClick: () -> Unit,
   onAddToPlaylistClick: () -> Unit,
+  onMarkOperaTitleClick: () -> Unit = {},
   modifier: Modifier = Modifier,
   showCopy: Boolean = true,
   showMove: Boolean = true,
   showRename: Boolean = true,
   showDelete: Boolean = true,
   showAddToPlaylist: Boolean = true,
+  showMarkOperaTitle: Boolean = false,
 ) {
   AnimatedVisibility(
     visible = isSelectionMode,
@@ -92,6 +95,16 @@ fun BrowserBottomBar(
               alpha = 0.38f,
             ),
           )
+        }
+
+        if (showMarkOperaTitle) {
+          IconButton(onClick = onMarkOperaTitleClick) {
+            Icon(
+              imageVector = Icons.Filled.Title,
+              contentDescription = "标记戏曲名",
+              tint = MaterialTheme.colorScheme.secondary,
+            )
+          }
         }
 
         if (showDelete) {

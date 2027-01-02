@@ -54,4 +54,7 @@ class PlayerPreferences(
   val playlistMode = preferenceStore.getBoolean("playlist_mode", true)
 
   val useWavySeekbar = preferenceStore.getBoolean("use_wavy_seekbar", true)
+
+  /** Show the vertical opera title overlay on the left of the actual video frame. */
+  val showOperaTitle = preferenceStore.getBoolean("show_opera_title", false)
 }

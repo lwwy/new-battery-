@@ -25,10 +25,12 @@ import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Title
 import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -53,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.marlboroadvance.mpvex.database.repository.OperaTitleMarkRepository
 import app.marlboroadvance.mpvex.domain.media.model.Video
 import app.marlboroadvance.mpvex.domain.thumbnail.ThumbnailRepository
 import app.marlboroadvance.mpvex.preferences.AppearancePreferences
@@ -105,6 +108,8 @@ data class VideoListScreen(
     val backstack = LocalBackStack.current
     val browserPreferences = koinInject<BrowserPreferences>()
     val playerPreferences = koinInject<PlayerPreferences>()
+    val operaTitleMarkRepository = koinInject<OperaTitleMarkRepository>()
+    val markedOperaNames by operaTitleMarkRepository.markedNames.collectAsState()
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
 
     // ViewModel
@@ -158,6 +163,7 @@ data class VideoListScreen(
     val deleteDialogOpen = rememberSaveable { mutableStateOf(false) }
     val renameDialogOpen = rememberSaveable { mutableStateOf(false) }
     val addToPlaylistDialogOpen = rememberSaveable { mutableStateOf(false) }
+    val operaTitleMarkDialogOpen = rememberSaveable { mutableStateOf(false) }
 
     // Copy/Move state
     val folderPickerOpen = rememberSaveable { mutableStateOf(false) }
@@ -241,7 +247,9 @@ data class VideoListScreen(
           onRenameClick = { renameDialogOpen.value = true },
           onDeleteClick = { deleteDialogOpen.value = true },
           onAddToPlaylistClick = { addToPlaylistDialogOpen.value = true },
+          onMarkOperaTitleClick = { operaTitleMarkDialogOpen.value = true },
           showRename = selectionManager.isSingleSelection,
+          showMarkOperaTitle = true,
         )
       },
     ) { padding ->
@@ -306,6 +314,47 @@ data class VideoListScreen(
         itemType = "video",
         itemCount = selectionManager.selectedCount,
       )
+
+      // Opera title mark dialog (batch mark / unmark)
+      if (operaTitleMarkDialogOpen.value) {
+        val selectedNames = selectionManager.getSelectedItems().map { it.displayName }
+        val allMarked = selectedNames.isNotEmpty() && selectedNames.all { it in markedOperaNames }
+        AlertDialog(
+          onDismissRequest = { operaTitleMarkDialogOpen.value = false },
+          title = { Text("戏曲名标记") },
+          text = {
+            Text(
+              if (allMarked) {
+                "已选 ${selectedNames.size} 个视频，均标记为画面无烧录戏曲名。取消标记后播放时不再显示叠加戏曲名。"
+              } else {
+                "将已选 ${selectedNames.size} 个视频标记为画面无烧录戏曲名。打开「显示戏曲名」开关后，播放时从文件名读取剧名（如「豫剧 卷席筒」）竖排在画面左侧。"
+              },
+            )
+          },
+          confirmButton = {
+            TextButton(
+              onClick = {
+                operaTitleMarkDialogOpen.value = false
+                coroutineScope.launch {
+                  if (allMarked) {
+                    operaTitleMarkRepository.unmark(selectedNames)
+                  } else {
+                    operaTitleMarkRepository.mark(selectedNames)
+                  }
+                  selectionManager.clear()
+                }
+              },
+            ) {
+              Text(if (allMarked) "取消标记" else "标记为无戏曲名")
+            }
+          },
+          dismissButton = {
+            TextButton(onClick = { operaTitleMarkDialogOpen.value = false }) {
+              Text("关闭")
+            }
+          },
+        )
+      }
 
       // Rename Dialog
       if (renameDialogOpen.value && selectionManager.isSingleSelection) {

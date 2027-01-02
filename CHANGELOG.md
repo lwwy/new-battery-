@@ -32,7 +32,8 @@
 | **129** | `781b75a` | 12-30 | **树状视图排序弹窗与页面提示统一中文化** | `FileSystemBrowserScreen.kt` |
 | 130 | `78e969b` | 12-30 | 补记 128/129 改动与树状视图文案维护注意 | `CHANGELOG.md`、`docs/DEVELOPMENT_NOTES.md` |
 | **131** | `8280a18` | 12-30 | **树状视图隐藏右下角悬浮播放按钮，与文件夹视图一致** | `FileSystemBrowserScreen.kt`、`CHANGELOG.md`、`docs/DEVELOPMENT_NOTES.md` |
-| **132** | 本提交 | 12-30 | **首页排序弹窗隐藏「视图模式」，默认文件夹视图** | `FolderListScreen.kt`、`CHANGELOG.md`、`docs/DEVELOPMENT_NOTES.md` |
+| **132** | `7d475d4` | 12-30 | **首页排序弹窗隐藏「视图模式」，默认文件夹视图** | `FolderListScreen.kt`、`CHANGELOG.md`、`docs/DEVELOPMENT_NOTES.md` |
+| **133** | 本提交 | 12-30 | **播放界面左侧竖排戏曲名显示 + 标记/批量标记** | `OperaTitleOverlay.kt`、`OperaTitleUtils.kt`、`OperaTitleMark*.kt`、`MpvExDatabase.kt`、`DatabaseModule.kt`、`PlayerPreferences*.kt`、`PlayerControls.kt`、`MPVView.kt`、`BrowserBottomBar.kt`、`VideoListScreen.kt`、`App.kt` |
 
 ## 按批次说明
 
@@ -100,6 +101,17 @@
 `BrowserPreferences.folderViewMode` 默认即为 `FolderViewMode.AlbumView`（「文件夹视图」）。首页 `FolderSortDialog` 移除 `viewModeSelector`，固定 `showSortOptions = true`，不再出现「文件夹视图 / 树状视图」切换行；标题固定为「排序与视图选项」。
 
 > 树状视图 `FileSystemSortDialog` 中的「视图模式」保留作为回退开关：若设备此前已把 `folderViewMode` 持久化成 `FileManager`，仍可从树状视图弹窗切回文件夹视图，不会卡在树状视图。首页已无进入树状视图的入口。
+
+### 播放界面戏曲名显示与批量标记（133）
+
+面向画面未烧录剧名的戏曲视频：在播放界面**视频画面左侧**竖排显示从文件名解析出的剧名，保留剧种前缀与空格（如「豫剧 卷席筒」），去掉集数 / 卷数 / 画质后缀；不进黑边、避开左侧挖孔、不遮挡中心画面，控制栏或面板弹出时淡出。
+
+- **标记数据**：Room 数据库升到 v5，新增 `opera_title_mark` 表（`displayName` 主键 + `markedAt`），配套 `MIGRATION_4_5`，不会清空历史播放记录。以 MediaStore 显示名作为标记键，使 `content://` 播放与列表扫描得到一致匹配。
+- **标记入口**：
+  - 视频列表多选底栏新增「T」图标按钮，可一次标记 / 取消标记多个视频（弹窗确认）。
+  - 播放器设置新增「显示戏曲名（画面左侧竖排）」总开关，以及「管理戏曲名标记」页面，支持全选、清空、逐项勾选；默认关闭，只有开关开启且当前视频已标记时才显示。
+- **定位计算**：用 `video-out-params/dw`、`dh`（兜底 `video-params/aspect`）算出 fit 后的真实视频内容左缘，`x = max(videoLeft, cutoutLeft) + 12dp`，既在画面内又水平内缩避开左侧挖孔；字号随标题长度自适应，超长剧名不溢出屏幕。
+- **解析规则**：`OperaTitleUtils.parse()` 去扩展名、反复剥离 `第N集`、`上/下集`、`全本`、`01`、`EP02`、`1080P` 等尾缀，下划线 / 连字符归一为空格，保留「剧种 空格 剧名」。
 
 ## 分支整理记录
 

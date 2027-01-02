@@ -180,7 +180,33 @@ LaunchedEffect(sortKey, sortScrollAnchor) {
 
 ---
 
-## 7. 构建、版本与签名
+## 7. 戏曲名竖排叠加层与标记存储（133）
+
+**需求约束**：仅对画面没有烧录剧名的戏曲视频显示；剧名从文件名读取，保留「豫剧 卷席筒」这类剧种前缀与空格、去掉集数后缀；放在视频画面左侧竖排，不进黑边，左侧挖孔水平内缩避让，优先不挡画面；设置里提供总开关与批量标记入口。
+
+**为什么用显示名做标记键**：播放器接收的 intent data 是 `resolveUri()` 解析后的可播放 URI，mpv 的 `path` 属性可能是 `file://`、解码后的绝对路径或 `content://`；而 `PlayerActivity` 通过 `force-media-title` 把 MediaStore `DISPLAY_NAME` 暴露为 `media-title`，与列表 `Video.displayName` 完全一致。因此 `opera_title_mark` 以 `displayName` 为主键，避免路径形态差异导致标记失效。
+
+**数据链路**：
+- `MpvExDatabase` v5 + `MIGRATION_4_5` 新建 `opera_title_mark(displayName TEXT PRIMARY KEY, markedAt INTEGER NOT NULL)`；`App.onCreate()` 在 `applicationScope` 中异步 `refresh()` 到 `OperaTitleMarkRepository.markedNames` 内存 StateFlow。
+- 列表多选底栏（`BrowserBottomBar` 的 `showMarkOperaTitle = true`）与「管理戏曲名标记」页共同写同一 Repository；写操作后重新读表刷新 StateFlow，播放器与设置页重组即时生效。
+- `PlayerPreferences.showOperaTitle`（默认 false）是总开关；`PlayerControls` 里 `mediaTitle in markedNames` 才显示叠加层。
+
+**画面左侧定位**（`OperaTitleOverlay.kt`）：
+- `MPVView.observedProps` 新增 `path`、`video-out-params/dw`、`video-out-params/dh`（`MPV_FORMAT_INT64`），`PlayerControls` 收集后按 fit 规则算出内容宽 `contentW` 与左缘 `videoLeft`；取不到 dw/dh 时兜底 `video-params/aspect`。
+- 水平位置 `min(max(videoLeft, cutoutLeft) + 12dp, containerW * 0.42f)`：左边取画面左缘与挖孔安全区左侧的较大值，既不会落进左侧黑边，也会在横屏挖孔机上水平内缩避让；`cutoutLeft` 来自 `ViewCompat.getRootWindowInsets(localView)?.getInsets(displayCutout)?.left`，旋转后在下一帧重读一次。
+- 逐字 `Column` 竖排（不旋转 90°），词间留空隙；半透明黑底 + 浅金字 + 细金边；字号与行高按可用高度和字符数自适应，长剧名不溢出。
+- **不添加任何 clickable / pointerInput**，触摸直接穿透到 `GestureHandler`；控制栏显示、Sheet / Panel 打开时通过 `AnimatedVisibility` 淡出。
+
+**解析规则**（`OperaTitleUtils.parse()`）：去扩展名 → 最多 5 轮剥离尾部 `第N集/部/场/回/折/段/期`、`上集/下集`、`全本/全集/完整版`、`高清/超清/蓝光/1080P/720P/480P/4K`、`EP02`、`01` 等 → `_`/`-` 归一为空格、合并连续空白。例如 `豫剧 卷席筒 第3集 1080P.mp4` → `豫剧 卷席筒`。
+
+> 维护约束：
+> - 不要改用 `mpv path` 作为标记键，也不要在升级 Room 时移除 `MIGRATION_4_5`，否则会触发 `fallbackToDestructiveMigration()` 清空历史播放记录。
+> - 叠加层不要加 `clickable`，否则会拦截播放器手势；也不要把位置改成固定 `parent.start + 12dp`，否则在竖屏/非全屏比例下会落进黑边或压到挖孔。
+> - 新增文件名后缀规则时同步核对 `OperaTitleUtils`，避免误删剧名中的数字（如「三打白骨精」这类剧名本身不含尾缀数字时安全）。
+
+---
+
+## 8. 构建、版本与签名
 
 - `preview` 变体继承 `release`，使用 debug 签名，`applicationIdSuffix = ".test123"`，`abiFilters` 仅 `arm64-v8a`。
 - 版本号：`versionNameSuffix = "-${getCommitCount()}"`，`getCommitCount()` 执行 `git rev-list --count HEAD`。**必须完整历史**（CI `fetch-depth: 0`；本地勿用浅 clone，否则出现 `1.2.0-2` 这类错误后缀）。
@@ -189,7 +215,7 @@ LaunchedEffect(sortKey, sortScrollAnchor) {
 
 ---
 
-## 8. 回归验证清单
+## 9. 回归验证清单
 
 | 场景 | 操作 | 预期 |
 |---|---|---|
@@ -201,3 +227,5 @@ LaunchedEffect(sortKey, sortScrollAnchor) {
 | 排序弹窗 | 打开视频排序 / 首页排序 / 树状视图排序 | 弹窗紧凑、选项全部可见、窄屏不挤压、右上角 ✕ 可关闭，文案全中文 |
 | 首页视图模式 | 打开首页排序弹窗 | 不出现「视图模式」行，默认文件夹视图，弹窗更矮 |
 | 树状视图回退 | 若此前已切到树状视图，打开其排序弹窗选「文件夹视图」 | 能正常回到首页文件夹视图，不卡住 |
+| 戏曲名标记与显示 | 视频列表多选 → 底栏「T」标记；播放器设置打开「显示戏曲名」后播放该视频 | 竖排显示「豫剧 卷席筒」样式（无集数后缀），位于画面左侧内、避开挖孔与手势；未标记或开关关闭时不显示 |
+| 数据库升级 | 从 132（DB v4）覆盖安装 133 | 历史播放记录 / 收藏 / 播放列表保留，仅新增 `opera_title_mark` 表 |

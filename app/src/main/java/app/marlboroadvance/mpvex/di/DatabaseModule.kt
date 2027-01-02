@@ -227,6 +227,26 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
   }
 }
 
+/**
+ * Migration from version 4 to version 5
+ *
+ * Changes:
+ * - Adds opera_title_mark table for videos whose on-screen opera title is not burned in
+ */
+val MIGRATION_4_5 = object : Migration(4, 5) {
+  override fun migrate(db: SupportSQLiteDatabase) {
+    db.execSQL(
+      """
+      CREATE TABLE IF NOT EXISTS `opera_title_mark` (
+        `displayName` TEXT NOT NULL,
+        `markedAt` INTEGER NOT NULL,
+        PRIMARY KEY(`displayName`)
+      )
+      """.trimIndent(),
+    )
+  }
+}
+
 val DatabaseModule =
   module {
     single<Json> {
@@ -241,7 +261,7 @@ val DatabaseModule =
       Room
         .databaseBuilder(context, MpvExDatabase::class.java, "mpvex.db")
         .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
-        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
         .fallbackToDestructiveMigration() // Fallback if migration fails (last resort)
         .build()
     }
@@ -276,6 +296,12 @@ val DatabaseModule =
     single {
       PlaylistRepository(
         playlistDao = get<MpvExDatabase>().playlistDao(),
+      )
+    }
+
+    single {
+      app.marlboroadvance.mpvex.database.repository.OperaTitleMarkRepository(
+        dao = get<MpvExDatabase>().operaTitleMarkDao(),
       )
     }
   }
