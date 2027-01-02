@@ -1,6 +1,5 @@
 package app.marlboroadvance.mpvex.ui.player.controls.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -9,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -37,11 +35,11 @@ private val NameFontFamily =
 
 /**
  * Vertical opera title drawn on the left edge of the *actual video frame*, styled like a
- * CCTV opera watermark: small genre prefix, thin vertical divider, larger bold opera name.
+ * CCTV opera watermark: small genre prefix, spaced gap, larger bold opera name.
  *
  * - Horizontal position is anchored to `max(videoLeft, cutoutLeft) + inset`, never inside
  *   letterbox/pillarbox black bars and horizontally indented past a left punch-hole camera.
- * - Characters are stacked vertically (not rotated), e.g. "京剧 ┃ 春草闯堂".
+ * - Characters are stacked vertically (not rotated), e.g. "京剧 春草闯堂".
  * - No background pill; white text with a soft black shadow stays readable on light and dark frames.
  * - No click/pointer modifiers are applied, so touches pass through to GestureHandler.
  */
@@ -83,13 +81,12 @@ fun OperaTitleOverlay(
     // genreStepBase * 0.86 = 15sp; nameStepBase * 0.864 = 18sp
     val genreStepBase = with(density) { 17.44.dp.toPx() }
     val nameStepBase = with(density) { 20.83.dp.toPx() }
-    val dividerHBase = with(density) { 18.dp.toPx() }
-    val dividerGapBase = with(density) { 8.dp.toPx() }
+    val sectionGapBase = with(density) { 18.dp.toPx() }
     val nameWordGapBase = with(density) { 6.dp.toPx() }
 
     val baseHeight =
       (genre?.length ?: 0) * genreStepBase +
-        (if (genre != null) dividerHBase + 2 * dividerGapBase else 0f) +
+        (if (genre != null) sectionGapBase else 0f) +
         nameWords.sumOf { it.length } * nameStepBase +
         maxOf(0, nameWords.size - 1) * nameWordGapBase
     val maxOverlayHeight = containerH * 0.8f - with(density) { 16.dp.toPx() }
@@ -97,8 +94,7 @@ fun OperaTitleOverlay(
 
     val genreStepPx = genreStepBase * scale
     val nameStepPx = nameStepBase * scale
-    val dividerGapPx = dividerGapBase * scale
-    val dividerHPx = dividerHBase * scale
+    val sectionGapPx = sectionGapBase * scale
     val nameWordGapPx = nameWordGapBase * scale
     // stepPx is already in pixels; converting to sp must divide by density * fontScale.
     val pxToSp = 1f / (density.density * density.fontScale)
@@ -132,15 +128,7 @@ fun OperaTitleOverlay(
               style = textStyle,
             )
           }
-          Spacer(modifier = Modifier.height(with(density) { dividerGapPx.toDp() }))
-          Box(
-            modifier =
-              Modifier
-                .width((1.5f * scale).coerceAtLeast(1f).dp)
-                .height(with(density) { dividerHPx.toDp() })
-                .background(Color.White.copy(alpha = 0.78f)),
-          )
-          Spacer(modifier = Modifier.height(with(density) { dividerGapPx.toDp() }))
+          Spacer(modifier = Modifier.height(with(density) { sectionGapPx.toDp() }))
         }
         nameWords.forEachIndexed { wordIndex, word ->
           if (wordIndex > 0) {

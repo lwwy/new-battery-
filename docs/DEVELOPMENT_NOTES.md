@@ -196,7 +196,7 @@ LaunchedEffect(sortKey, sortScrollAnchor) {
 - 水平位置 `min(max(videoLeft, cutoutLeft) + 12dp, containerW * 0.42f)`：左边取画面左缘与挖孔安全区左侧的较大值，既不会落进左侧黑边，也会在横屏挖孔机上水平内缩避让；`cutoutLeft` 来自 `ViewCompat.getRootWindowInsets(localView)?.getInsets(displayCutout)?.left`，旋转后在下一帧重读一次。
 - 逐字 `Column` 竖排（不旋转 90°），词间留空隙；半透明黑底 + 浅金字 + 细金边；字号与行高按可用高度和字符数自适应，长剧名不溢出。
 - **不添加任何 clickable / pointerInput**，触摸直接穿透到 `GestureHandler`；134 起戏曲名**常显**，不随控制栏 / Sheet / Panel 隐藏，仅由开关与标记状态驱动 `AnimatedVisibility`。**无背景胶囊 / 边框 / padding**，只绘制白色文字 + 柔和黑色阴影（`blurRadius = 3.dp.toPx()`）以适配深浅两种画面。
-- **137 分层排版**（参照 CCTV 戏曲竖排）：首词命中 `OperaTitleUtils.isGenre()`（43 个剧种，按长度降序匹配）时，剧种 140 起用 15sp Bold / 17.44dp 步进、白色 90%（137~139 为 14.6sp Medium / 17dp）；中间画 1.5×18dp 白色 78% 竖线，上下各留 8dp；剧名 140 起用 18sp Bold / 20.83dp 步进、纯白（138~139 为 19sp / 22dp，137 为 22sp / 26dp）。无剧种前缀时整段按大剧名显示，不画竖线。总高度超画面 80% 时按 `scale = maxOverlayHeight / baseHeight` 等比收缩两段字号、字距、竖线与留白。注意 `stepPx` 是像素，转 `TextUnit.Sp` 必须除以 `density.density * density.fontScale`，否则字号被放大 `density` 倍。
+- **137 分层排版 / 141 去竖线**：首词命中 `OperaTitleUtils.isGenre()`（43 个剧种，按长度降序匹配）时，剧种 140 起用 15sp Bold / 17.44dp 步进、白色 90%（137~139 为 14.6sp Medium / 17dp）；剧名 140 起用 18sp Bold / 20.83dp 步进、纯白（138~139 为 19sp / 22dp，137 为 22sp / 26dp）。137~140 中间画 1.5×18dp 白色 78% 竖线、上下各留 8dp；**141 起去掉竖线，改为 18dp 纯段落间距**（`sectionGapBase`，约一个字高），呈现「京剧 春草闯堂」纯文字竖排。无剧种前缀时整段按大剧名显示、不留段落间距。总高度超画面 80% 时按 `scale = maxOverlayHeight / baseHeight` 等比收缩两段字号、字距与留白。注意 `stepPx` 是像素，转 `TextUnit.Sp` 必须除以 `density.density * density.fontScale`，否则字号被放大 `density` 倍。
 - **139/140 内置字体**：`res/font/source_han_sans_sc_bold.ttf`（思源黑体 / Noto Sans SC，wght=700，剧种；140 由 Medium 换为 Bold）与 `res/font/source_han_serif_sc_bold.ttf`（思源宋体 / Noto Serif SC，wght=700，剧名）由 Google Fonts 可变字体实例化并子集化生成（GB2312 6763 汉字 + ASCII + 常用标点，7542 码位）。`OperaTitleOverlay` 顶部定义 `GenreFontFamily` / `NameFontFamily`，两段 `Text` 分别显式传入 `fontFamily`；因显式参数优先级高于 `style`，不会被主题默认字体覆盖。子集外的生僻字由 Android 字体回退机制用系统字体补字，不影响显示。若后续要扩充字库，用 `fontTools` 重新 subset 并同步改 `name` 表与 `OS/2.usWeightClass`。
 
 > 字号换算坑：`stepPx` 已是像素，转 `TextUnit.Sp` 必须除以 `density.density * density.fontScale`（`pxToSp`）。只除 `fontScale` 会让实际字号再乘一次 `density`（约 3 倍），134 的截图大字就是这个原因。
@@ -233,5 +233,5 @@ LaunchedEffect(sortKey, sortScrollAnchor) {
 | 排序弹窗 | 打开视频排序 / 首页排序 / 树状视图排序 | 弹窗紧凑、选项全部可见、窄屏不挤压、右上角 ✕ 可关闭，文案全中文 |
 | 首页视图模式 | 打开首页排序弹窗 | 不出现「视图模式」行，默认文件夹视图，弹窗更矮 |
 | 树状视图回退 | 若此前已切到树状视图，打开其排序弹窗选「文件夹视图」 | 能正常回到首页文件夹视图，不卡住 |
-| 戏曲名标记与显示 | 视频列表多选 → 底栏「T」标记；播放器设置打开「显示戏曲名」后播放该视频 | 竖排显示「京剧 ┃ 春草闯堂」样式（无符号、无数字、无集数后缀、剧种后补空格；剧种 15sp 思源黑体 Bold + 细竖线 + 剧名 18sp 思源宋体 Bold、无背景胶囊），位于画面左侧内、避开挖孔与手势；控制栏弹出时仍常显；未标记或开关关闭时不显示，底栏 T 图标按标记状态变色 |
+| 戏曲名标记与显示 | 视频列表多选 → 底栏「T」标记；播放器设置打开「显示戏曲名」后播放该视频 | 竖排显示「京剧 春草闯堂」样式（无符号、无数字、无集数后缀、剧种后补空格；剧种 15sp 思源黑体 Bold + 18dp 间距 + 剧名 18sp 思源宋体 Bold、无竖线、无背景胶囊），位于画面左侧内、避开挖孔与手势；控制栏弹出时仍常显；未标记或开关关闭时不显示，底栏 T 图标按标记状态变色 |
 | 数据库升级 | 从 132（DB v4）覆盖安装 133 | 历史播放记录 / 收藏 / 播放列表保留，仅新增 `opera_title_mark` 表 |
