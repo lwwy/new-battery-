@@ -26,11 +26,8 @@ import app.marlboroadvance.mpvex.R
 import app.marlboroadvance.mpvex.utils.media.OperaTitleUtils
 import kotlin.math.min
 
-/** Genre prefix uses Source Han Sans Bold (思源黑体); opera name uses Source Han Serif Bold (思源宋体). */
-private val GenreFontFamily =
-  FontFamily(Font(R.font.source_han_sans_sc_bold, FontWeight.Bold))
-
-private val NameFontFamily =
+/** Both genre and opera name use Source Han Serif Bold (思源宋体). */
+private val OperaFontFamily =
   FontFamily(Font(R.font.source_han_serif_sc_bold, FontWeight.Bold))
 
 /**
@@ -121,7 +118,7 @@ fun OperaTitleOverlay(
             Text(
               text = char.toString(),
               color = Color.White.copy(alpha = 0.9f),
-              fontFamily = GenreFontFamily,
+              fontFamily = OperaFontFamily,
               fontSize = genreFontSize,
               fontWeight = FontWeight.Bold,
               lineHeight = genreLineHeight,
@@ -138,7 +135,7 @@ fun OperaTitleOverlay(
             Text(
               text = char.toString(),
               color = Color.White,
-              fontFamily = NameFontFamily,
+              fontFamily = OperaFontFamily,
               fontSize = nameFontSize,
               fontWeight = FontWeight.Bold,
               lineHeight = nameLineHeight,

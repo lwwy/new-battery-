@@ -41,7 +41,8 @@
 | **138** | `75ef4f2` | 01-02 | **剧名字号略收至 19sp，仍明显大于剧种** | `OperaTitleOverlay.kt` |
 | **139** | `1bcb10c` | 01-02 | **剧种用思源黑体、剧名用思源宋体** | `OperaTitleOverlay.kt`、`res/font/source_han_sans_sc_medium.ttf`、`res/font/source_han_serif_sc_bold.ttf` |
 | **140** | `9f4f5b7` | 01-02 | **剧种 15sp 思源黑体加粗、剧名 18sp 思源宋体** | `OperaTitleOverlay.kt`、`res/font/source_han_sans_sc_bold.ttf` |
-| **141** | 本提交 | 01-02 | **去掉剧种与剧名之间的细竖线，改为 18dp 段落间距** | `OperaTitleOverlay.kt` |
+| **141** | `58de309` | 01-02 | **去掉剧种与剧名之间的细竖线，改为 18dp 段落间距** | `OperaTitleOverlay.kt` |
+| **142** | 本提交 | 01-02 | **剧种也改为思源宋体 Bold，移除内置思源黑体以减小体积** | `OperaTitleOverlay.kt`、`res/font/source_han_sans_sc_bold.ttf`（删除） |
 
 ## 按批次说明
 
@@ -128,6 +129,7 @@
 - **139 字体分层**：内置思源黑体 Medium（Noto Sans SC，剧种）与思源宋体 Bold（Noto Serif SC，剧名），从 Google Fonts 可变字体按目标字重实例化并子集化到 GB2312 汉字 + 常用标点（约 2.4MB + 3.3MB），`OperaTitleOverlay` 分别用 `GenreFontFamily` / `NameFontFamily` 渲染，字号、竖线与位置保持不变；GB2312 以外的生僻字自动回退系统字体。
 - **140 字号与字重微调**：剧种 14.6sp Medium → **15sp 思源黑体 Bold**（步进 17.44dp，内置字重替换为 `source_han_sans_sc_bold.ttf`，避免系统合成假粗）；剧名 19sp → **18sp 思源宋体 Bold**（步进 20.83dp）。竖线、位置、常显与标记逻辑不变。
 - **141 去掉分隔竖线**：移除 137 起剧种与剧名之间的 1.5×18dp 细竖线及其上下 8dp 留白，改为 **18dp 纯段落间距**（约一个字高，分段清晰而不松散），形成「京剧 春草闯堂」的纯文字竖排；`baseHeight` 同步按 `sectionGapBase` 计算，长剧名等比缩放仍生效。
+- **142 统一思源宋体**：剧种也改为思源宋体 Bold（`source_han_serif_sc_bold.ttf`），与剧名共用 `OperaFontFamily`，保留 15sp Bold / 白色 90% 与 18sp Bold / 纯白的字号、透明度层级；删除已无引用的 `source_han_sans_sc_bold.ttf`，APK 减少约 2.4MB。
 
 ## 分支整理记录
 
