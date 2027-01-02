@@ -19,11 +19,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.marlboroadvance.mpvex.R
 import app.marlboroadvance.mpvex.utils.media.OperaTitleUtils
 import kotlin.math.min
+
+/** Genre prefix uses Source Han Sans (思源黑体); opera name uses Source Han Serif (思源宋体). */
+private val GenreFontFamily =
+  FontFamily(Font(R.font.source_han_sans_sc_medium, FontWeight.Medium))
+
+private val NameFontFamily =
+  FontFamily(Font(R.font.source_han_serif_sc_bold, FontWeight.Bold))
 
 /**
  * Vertical opera title drawn on the left edge of the *actual video frame*, styled like a
@@ -114,6 +124,7 @@ fun OperaTitleOverlay(
             Text(
               text = char.toString(),
               color = Color.White.copy(alpha = 0.9f),
+              fontFamily = GenreFontFamily,
               fontSize = genreFontSize,
               fontWeight = FontWeight.Medium,
               lineHeight = genreLineHeight,
@@ -138,6 +149,7 @@ fun OperaTitleOverlay(
             Text(
               text = char.toString(),
               color = Color.White,
+              fontFamily = NameFontFamily,
               fontSize = nameFontSize,
               fontWeight = FontWeight.Bold,
               lineHeight = nameLineHeight,
