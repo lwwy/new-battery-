@@ -71,7 +71,7 @@ fun OperaTitleOverlay(
 
     // Base metrics in pixels; scale down proportionally for very long titles.
     val genreStepBase = with(density) { 17.dp.toPx() }
-    val nameStepBase = with(density) { 26.dp.toPx() }
+    val nameStepBase = with(density) { 22.dp.toPx() }
     val dividerHBase = with(density) { 18.dp.toPx() }
     val dividerGapBase = with(density) { 8.dp.toPx() }
     val nameWordGapBase = with(density) { 6.dp.toPx() }
@@ -93,7 +93,7 @@ fun OperaTitleOverlay(
     val pxToSp = 1f / (density.density * density.fontScale)
     val genreFontSize = (genreStepPx * 0.86f * pxToSp).sp
     val genreLineHeight = (genreStepPx * pxToSp).sp
-    val nameFontSize = (nameStepPx * 0.846f * pxToSp).sp
+    val nameFontSize = (nameStepPx * 0.864f * pxToSp).sp
     val nameLineHeight = (nameStepPx * pxToSp).sp
     val shadowBlur = with(density) { 3.dp.toPx() }
     val textStyle =
