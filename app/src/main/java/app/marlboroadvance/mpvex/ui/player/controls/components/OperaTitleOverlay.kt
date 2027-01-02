@@ -1,7 +1,5 @@
 package app.marlboroadvance.mpvex.ui.player.controls.components
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -10,13 +8,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Shadow
@@ -73,18 +68,19 @@ fun OperaTitleOverlay(
 
     val totalChars = words.sumOf { it.length }
     val wordGaps = maxOf(0, words.size - 1)
-    val gapPx = with(density) { 4.dp.toPx() }
-    val maxOverlayHeight = containerH * 0.78f - with(density) { 12.dp.toPx() }
+    val gapPx = with(density) { 6.dp.toPx() }
+    val maxOverlayHeight = containerH * 0.8f - with(density) { 16.dp.toPx() }
     val stepPx =
       min(
-        with(density) { 11.dp.toPx() },
+        with(density) { 17.dp.toPx() },
         (maxOverlayHeight - wordGaps * gapPx) / maxOf(1, totalChars),
-      ).coerceAtLeast(with(density) { 7.dp.toPx() })
+      ).coerceAtLeast(with(density) { 8.dp.toPx() })
     // stepPx is already in pixels; converting to sp must divide by density * fontScale,
     // otherwise the font ends up density-times too large.
     val pxToSp = 1f / (density.density * density.fontScale)
-    val fontSize = (stepPx * 0.84f * pxToSp).sp
+    val fontSize = (stepPx * 0.86f * pxToSp).sp
     val lineHeight = (stepPx * pxToSp).sp
+    val shadowBlur = with(density) { 3.dp.toPx() }
 
     Box(
       modifier =
@@ -93,15 +89,7 @@ fun OperaTitleOverlay(
           .fillMaxHeight(),
       contentAlignment = Alignment.Center,
     ) {
-      Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier =
-          Modifier
-            .clip(RoundedCornerShape(5.dp))
-            .background(Color(0x99000000))
-            .border(0.75.dp, Color(0x66F5D98B), RoundedCornerShape(5.dp))
-            .padding(horizontal = 3.dp, vertical = 5.dp),
-      ) {
+      Column(horizontalAlignment = Alignment.CenterHorizontally) {
         words.forEachIndexed { wordIndex, word ->
           if (wordIndex > 0) {
             Spacer(modifier = Modifier.height(with(density) { gapPx.toDp() }))
@@ -109,13 +97,18 @@ fun OperaTitleOverlay(
           for (char in word) {
             Text(
               text = char.toString(),
-              color = Color(0xFFF7E3A1),
+              color = Color.White,
               fontSize = fontSize,
-              fontWeight = FontWeight.SemiBold,
+              fontWeight = FontWeight.Bold,
               lineHeight = lineHeight,
               style =
                 TextStyle(
-                  shadow = Shadow(color = Color.Black, offset = Offset(1f, 1f), blurRadius = 2f),
+                  shadow =
+                    Shadow(
+                      color = Color(0xCC000000),
+                      offset = Offset(0f, 0f),
+                      blurRadius = shadowBlur,
+                    ),
                 ),
             )
           }

@@ -35,7 +35,8 @@
 | **132** | `7d475d4` | 12-30 | **首页排序弹窗隐藏「视图模式」，默认文件夹视图** | `FolderListScreen.kt`、`CHANGELOG.md`、`docs/DEVELOPMENT_NOTES.md` |
 | **133** | `297753e` | 12-30 | **播放界面左侧竖排戏曲名显示 + 标记/批量标记** | `OperaTitleOverlay.kt`、`OperaTitleUtils.kt`、`OperaTitleMark*.kt`、`MpvExDatabase.kt`、`DatabaseModule.kt`、`PlayerPreferences*.kt`、`PlayerControls.kt`、`MPVView.kt`、`BrowserBottomBar.kt`、`VideoListScreen.kt`、`App.kt` |
 | **134** | `a3fc070` | 01-02 | **戏曲名字号缩小、过滤《》等符号、常显不随控件隐藏、底栏 T 图标按标记状态变色** | `OperaTitleOverlay.kt`、`OperaTitleUtils.kt`、`BrowserBottomBar.kt`、`VideoListScreen.kt`、`PlayerControls.kt` |
-| **135** | 本提交 | 01-02 | **修正竖排字号 px→sp 换算、剧名去数字并按剧种补空格** | `OperaTitleOverlay.kt`、`OperaTitleUtils.kt` |
+| **135** | `6a36156` | 01-02 | **修正竖排字号 px→sp 换算、剧名去数字并按剧种补空格** | `OperaTitleOverlay.kt`、`OperaTitleUtils.kt` |
+| **136** | 本提交 | 01-02 | **戏曲名字号调大、去掉胶囊底板只留文字** | `OperaTitleOverlay.kt` |
 
 ## 按批次说明
 
@@ -116,6 +117,7 @@
 - **解析规则**：`OperaTitleUtils.parse()` 去扩展名、反复剥离 `第N集`、`上/下集`、`全本`、`01`、`EP02`、`1080P` 等尾缀，下划线 / 连字符归一为空格，保留「剧种 空格 剧名」。
 - **134 细调**：竖排字号从约 15.6sp 降到约 10.3sp，底板 padding / 圆角同步收紧；解析先剔除 `《》「」【】·()` 等所有非文字符号只保留文字、数字与空格，再剥离集数尾缀；戏曲名改为**常显**，不随控制栏 / Sheet / Panel 隐藏；多选底栏 T 图标按所选视频标记状态变色（全部已标记亮金色、部分已标记半透明金色、未标记保持次要色）。
 - **135 修正**：截图发现 134 的字号仍过大，根因是 `stepPx` 已是像素，转 `TextUnit.Sp` 时只除了 `fontScale`、漏除 `density`，导致实际字号被放大约 `density` 倍（约 3 倍）。修正为 `px / (density * fontScale)` 并把步进上限收到 11dp（实际字号约 9.2sp、行高 11dp）。同时名字规则去掉所有数字，并在识别出常见剧种前缀但缺少空格时补一个空格：`京剧春草闯堂202.mp4` → `京剧 春草闯堂`。
+- **136 细调**：135 字号偏小，步进上限提到 17dp（实际字号约 14.6sp、行高 17dp，词间距 6dp）；**去掉深色半透明胶囊底板、金边与内边距**，只保留文字本身，改用白色粗体 + 柔和黑色阴影保证浅色画面上的可读性。
 
 ## 分支整理记录
 

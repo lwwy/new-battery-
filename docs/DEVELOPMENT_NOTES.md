@@ -195,7 +195,7 @@ LaunchedEffect(sortKey, sortScrollAnchor) {
 - `MPVView.observedProps` 新增 `path`、`video-out-params/dw`、`video-out-params/dh`（`MPV_FORMAT_INT64`），`PlayerControls` 收集后按 fit 规则算出内容宽 `contentW` 与左缘 `videoLeft`；取不到 dw/dh 时兜底 `video-params/aspect`。
 - 水平位置 `min(max(videoLeft, cutoutLeft) + 12dp, containerW * 0.42f)`：左边取画面左缘与挖孔安全区左侧的较大值，既不会落进左侧黑边，也会在横屏挖孔机上水平内缩避让；`cutoutLeft` 来自 `ViewCompat.getRootWindowInsets(localView)?.getInsets(displayCutout)?.left`，旋转后在下一帧重读一次。
 - 逐字 `Column` 竖排（不旋转 90°），词间留空隙；半透明黑底 + 浅金字 + 细金边；字号与行高按可用高度和字符数自适应，长剧名不溢出。
-- **不添加任何 clickable / pointerInput**，触摸直接穿透到 `GestureHandler`；134 起戏曲名**常显**，不随控制栏 / Sheet / Panel 隐藏，仅由开关与标记状态驱动 `AnimatedVisibility`。135 起步进上限 11dp、实际字号约 9.2sp、行高 11dp，底板 padding 3×5dp、圆角 5dp。
+- **不添加任何 clickable / pointerInput**，触摸直接穿透到 `GestureHandler`；134 起戏曲名**常显**，不随控制栏 / Sheet / Panel 隐藏，仅由开关与标记状态驱动 `AnimatedVisibility`。136 起步进上限 17dp、实际字号约 14.6sp、行高 17dp、词间距 6dp，**无背景胶囊 / 边框 / padding**，只绘制白色粗体文字 + 柔和黑色阴影（`blurRadius = 3.dp.toPx()`）以适配深浅两种画面。注意 `stepPx` 是像素，转 `TextUnit.Sp` 必须除以 `density.density * density.fontScale`，否则字号被放大 `density` 倍。
 
 > 字号换算坑：`stepPx` 已是像素，转 `TextUnit.Sp` 必须除以 `density.density * density.fontScale`（`pxToSp`）。只除 `fontScale` 会让实际字号再乘一次 `density`（约 3 倍），134 的截图大字就是这个原因。
 
@@ -231,5 +231,5 @@ LaunchedEffect(sortKey, sortScrollAnchor) {
 | 排序弹窗 | 打开视频排序 / 首页排序 / 树状视图排序 | 弹窗紧凑、选项全部可见、窄屏不挤压、右上角 ✕ 可关闭，文案全中文 |
 | 首页视图模式 | 打开首页排序弹窗 | 不出现「视图模式」行，默认文件夹视图，弹窗更矮 |
 | 树状视图回退 | 若此前已切到树状视图，打开其排序弹窗选「文件夹视图」 | 能正常回到首页文件夹视图，不卡住 |
-| 戏曲名标记与显示 | 视频列表多选 → 底栏「T」标记；播放器设置打开「显示戏曲名」后播放该视频 | 竖排显示「豫剧 卷席筒」样式（无符号、无数字、无集数后缀、剧种后补空格、字号约 9.2sp），位于画面左侧内、避开挖孔与手势；控制栏弹出时仍常显；未标记或开关关闭时不显示，底栏 T 图标按标记状态变色 |
+| 戏曲名标记与显示 | 视频列表多选 → 底栏「T」标记；播放器设置打开「显示戏曲名」后播放该视频 | 竖排显示「豫剧 卷席筒」样式（无符号、无数字、无集数后缀、剧种后补空格、白色粗体约 14.6sp、无背景胶囊），位于画面左侧内、避开挖孔与手势；控制栏弹出时仍常显；未标记或开关关闭时不显示，底栏 T 图标按标记状态变色 |
 | 数据库升级 | 从 132（DB v4）覆盖安装 133 | 历史播放记录 / 收藏 / 播放列表保留，仅新增 `opera_title_mark` 表 |
