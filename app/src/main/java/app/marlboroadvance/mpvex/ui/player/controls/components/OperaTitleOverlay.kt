@@ -1,5 +1,6 @@
 package app.marlboroadvance.mpvex.ui.player.controls.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -8,32 +9,31 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.max
+import app.marlboroadvance.mpvex.utils.media.OperaTitleUtils
 import kotlin.math.min
 
 /**
- * Vertical opera title drawn on the left edge of the *actual video frame*.
+ * Vertical opera title drawn on the left edge of the *actual video frame*, styled like a
+ * CCTV opera watermark: small genre prefix, thin vertical divider, larger bold opera name.
  *
- * - The horizontal position is anchored to `videoLeft + inset`, never inside the
- *   letterbox/pillarbox black bars.
- * - It also respects the left display cutout by taking `max(videoLeft, cutoutLeft) + inset`,
- *   so a punch-hole camera on the left side is avoided by horizontal indentation.
- * - Characters are stacked vertically (not rotated), with the genre prefix and
- *   its space preserved: e.g. "豫剧 卷席筒".
- *
- * No click/pointer modifiers are applied, so touches pass through to GestureHandler.
+ * - Horizontal position is anchored to `max(videoLeft, cutoutLeft) + inset`, never inside
+ *   letterbox/pillarbox black bars and horizontally indented past a left punch-hole camera.
+ * - Characters are stacked vertically (not rotated), e.g. "京剧 ┃ 春草闯堂".
+ * - No background pill; white text with a soft black shadow stays readable on light and dark frames.
+ * - No click/pointer modifiers are applied, so touches pass through to GestureHandler.
  */
 @Composable
 fun OperaTitleOverlay(
@@ -50,6 +50,9 @@ fun OperaTitleOverlay(
       .filter { it.isNotEmpty() }
   if (words.isEmpty()) return
 
+  val genre = words.firstOrNull()?.takeIf { OperaTitleUtils.isGenre(it) && words.size > 1 }
+  val nameWords = if (genre != null) words.drop(1) else words
+
   BoxWithConstraints(modifier = modifier.fillMaxSize()) {
     val density = LocalDensity.current
     val containerW = with(density) { maxWidth.toPx() }
@@ -62,25 +65,41 @@ fun OperaTitleOverlay(
     val insetPx = with(density) { 12.dp.toPx() }
     val leftPx =
       min(
-        max(videoLeft, cutoutLeftPx.toFloat()) + insetPx,
+        maxOf(videoLeft, cutoutLeftPx.toFloat()) + insetPx,
         containerW * 0.42f,
       )
 
-    val totalChars = words.sumOf { it.length }
-    val wordGaps = maxOf(0, words.size - 1)
-    val gapPx = with(density) { 6.dp.toPx() }
+    // Base metrics in pixels; scale down proportionally for very long titles.
+    val genreStepBase = with(density) { 17.dp.toPx() }
+    val nameStepBase = with(density) { 26.dp.toPx() }
+    val dividerHBase = with(density) { 18.dp.toPx() }
+    val dividerGapBase = with(density) { 8.dp.toPx() }
+    val nameWordGapBase = with(density) { 6.dp.toPx() }
+
+    val baseHeight =
+      (genre?.length ?: 0) * genreStepBase +
+        (if (genre != null) dividerHBase + 2 * dividerGapBase else 0f) +
+        nameWords.sumOf { it.length } * nameStepBase +
+        maxOf(0, nameWords.size - 1) * nameWordGapBase
     val maxOverlayHeight = containerH * 0.8f - with(density) { 16.dp.toPx() }
-    val stepPx =
-      min(
-        with(density) { 17.dp.toPx() },
-        (maxOverlayHeight - wordGaps * gapPx) / maxOf(1, totalChars),
-      ).coerceAtLeast(with(density) { 8.dp.toPx() })
-    // stepPx is already in pixels; converting to sp must divide by density * fontScale,
-    // otherwise the font ends up density-times too large.
+    val scale = if (baseHeight > maxOverlayHeight && baseHeight > 0f) maxOverlayHeight / baseHeight else 1f
+
+    val genreStepPx = genreStepBase * scale
+    val nameStepPx = nameStepBase * scale
+    val dividerGapPx = dividerGapBase * scale
+    val dividerHPx = dividerHBase * scale
+    val nameWordGapPx = nameWordGapBase * scale
+    // stepPx is already in pixels; converting to sp must divide by density * fontScale.
     val pxToSp = 1f / (density.density * density.fontScale)
-    val fontSize = (stepPx * 0.86f * pxToSp).sp
-    val lineHeight = (stepPx * pxToSp).sp
+    val genreFontSize = (genreStepPx * 0.86f * pxToSp).sp
+    val genreLineHeight = (genreStepPx * pxToSp).sp
+    val nameFontSize = (nameStepPx * 0.846f * pxToSp).sp
+    val nameLineHeight = (nameStepPx * pxToSp).sp
     val shadowBlur = with(density) { 3.dp.toPx() }
+    val textStyle =
+      TextStyle(
+        shadow = Shadow(color = Color(0xCC000000), offset = Offset(0f, 0f), blurRadius = shadowBlur),
+      )
 
     Box(
       modifier =
@@ -90,26 +109,39 @@ fun OperaTitleOverlay(
       contentAlignment = Alignment.Center,
     ) {
       Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        words.forEachIndexed { wordIndex, word ->
+        if (genre != null) {
+          for (char in genre) {
+            Text(
+              text = char.toString(),
+              color = Color.White.copy(alpha = 0.9f),
+              fontSize = genreFontSize,
+              fontWeight = FontWeight.Medium,
+              lineHeight = genreLineHeight,
+              style = textStyle,
+            )
+          }
+          Spacer(modifier = Modifier.height(with(density) { dividerGapPx.toDp() }))
+          Box(
+            modifier =
+              Modifier
+                .width((1.5f * scale).coerceAtLeast(1f).dp)
+                .height(with(density) { dividerHPx.toDp() })
+                .background(Color.White.copy(alpha = 0.78f)),
+          )
+          Spacer(modifier = Modifier.height(with(density) { dividerGapPx.toDp() }))
+        }
+        nameWords.forEachIndexed { wordIndex, word ->
           if (wordIndex > 0) {
-            Spacer(modifier = Modifier.height(with(density) { gapPx.toDp() }))
+            Spacer(modifier = Modifier.height(with(density) { nameWordGapPx.toDp() }))
           }
           for (char in word) {
             Text(
               text = char.toString(),
               color = Color.White,
-              fontSize = fontSize,
+              fontSize = nameFontSize,
               fontWeight = FontWeight.Bold,
-              lineHeight = lineHeight,
-              style =
-                TextStyle(
-                  shadow =
-                    Shadow(
-                      color = Color(0xCC000000),
-                      offset = Offset(0f, 0f),
-                      blurRadius = shadowBlur,
-                    ),
-                ),
+              lineHeight = nameLineHeight,
+              style = textStyle,
             )
           }
         }

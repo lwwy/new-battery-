@@ -30,6 +30,9 @@ object OperaTitleUtils {
       "坠子", "梆子", "话剧", "歌剧", "舞剧", "相声", "小品",
     ).sortedByDescending { it.length }
 
+  /** Whether a parsed word is a known opera genre prefix (e.g. 豫剧, 黄梅戏, 京剧). */
+  fun isGenre(word: String): Boolean = word in genres
+
   fun parse(displayName: String): String {
     var name = displayName.trim().substringAfterLast('/')
     name = name.replace(videoExtension, "")
