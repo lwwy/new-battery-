@@ -73,14 +73,14 @@ fun OperaTitleOverlay(
 
     val totalChars = words.sumOf { it.length }
     val wordGaps = maxOf(0, words.size - 1)
-    val gapPx = with(density) { 6.dp.toPx() }
-    val maxOverlayHeight = containerH * 0.86f - with(density) { 20.dp.toPx() }
+    val gapPx = with(density) { 4.dp.toPx() }
+    val maxOverlayHeight = containerH * 0.78f - with(density) { 12.dp.toPx() }
     val stepPx =
       min(
-        with(density) { 20.dp.toPx() },
+        with(density) { 12.5.dp.toPx() },
         (maxOverlayHeight - wordGaps * gapPx) / maxOf(1, totalChars),
-      ).coerceAtLeast(with(density) { 10.dp.toPx() })
-    val fontSize = (stepPx * 0.78f / density.fontScale).sp
+      ).coerceAtLeast(with(density) { 8.dp.toPx() })
+    val fontSize = (stepPx * 0.82f / density.fontScale).sp
     val lineHeight = (stepPx / density.fontScale).sp
 
     Box(
@@ -94,10 +94,10 @@ fun OperaTitleOverlay(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier =
           Modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(6.dp))
             .background(Color(0x99000000))
-            .border(1.dp, Color(0x66F5D98B), RoundedCornerShape(8.dp))
-            .padding(horizontal = 6.dp, vertical = 8.dp),
+            .border(0.75.dp, Color(0x66F5D98B), RoundedCornerShape(6.dp))
+            .padding(horizontal = 4.dp, vertical = 6.dp),
       ) {
         words.forEachIndexed { wordIndex, word ->
           if (wordIndex > 0) {

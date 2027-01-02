@@ -33,7 +33,8 @@
 | 130 | `78e969b` | 12-30 | 补记 128/129 改动与树状视图文案维护注意 | `CHANGELOG.md`、`docs/DEVELOPMENT_NOTES.md` |
 | **131** | `8280a18` | 12-30 | **树状视图隐藏右下角悬浮播放按钮，与文件夹视图一致** | `FileSystemBrowserScreen.kt`、`CHANGELOG.md`、`docs/DEVELOPMENT_NOTES.md` |
 | **132** | `7d475d4` | 12-30 | **首页排序弹窗隐藏「视图模式」，默认文件夹视图** | `FolderListScreen.kt`、`CHANGELOG.md`、`docs/DEVELOPMENT_NOTES.md` |
-| **133** | 本提交 | 12-30 | **播放界面左侧竖排戏曲名显示 + 标记/批量标记** | `OperaTitleOverlay.kt`、`OperaTitleUtils.kt`、`OperaTitleMark*.kt`、`MpvExDatabase.kt`、`DatabaseModule.kt`、`PlayerPreferences*.kt`、`PlayerControls.kt`、`MPVView.kt`、`BrowserBottomBar.kt`、`VideoListScreen.kt`、`App.kt` |
+| **133** | `297753e` | 12-30 | **播放界面左侧竖排戏曲名显示 + 标记/批量标记** | `OperaTitleOverlay.kt`、`OperaTitleUtils.kt`、`OperaTitleMark*.kt`、`MpvExDatabase.kt`、`DatabaseModule.kt`、`PlayerPreferences*.kt`、`PlayerControls.kt`、`MPVView.kt`、`BrowserBottomBar.kt`、`VideoListScreen.kt`、`App.kt` |
+| **134** | 本提交 | 01-02 | **戏曲名字号缩小、过滤《》等符号、常显不随控件隐藏、底栏 T 图标按标记状态变色** | `OperaTitleOverlay.kt`、`OperaTitleUtils.kt`、`BrowserBottomBar.kt`、`VideoListScreen.kt`、`PlayerControls.kt` |
 
 ## 按批次说明
 
@@ -104,7 +105,7 @@
 
 ### 播放界面戏曲名显示与批量标记（133）
 
-面向画面未烧录剧名的戏曲视频：在播放界面**视频画面左侧**竖排显示从文件名解析出的剧名，保留剧种前缀与空格（如「豫剧 卷席筒」），去掉集数 / 卷数 / 画质后缀；不进黑边、避开左侧挖孔、不遮挡中心画面，控制栏或面板弹出时淡出。
+面向画面未烧录剧名的戏曲视频：在播放界面**视频画面左侧**竖排显示从文件名解析出的剧名，保留剧种前缀与空格（如「豫剧 卷席筒」），去掉集数 / 卷数 / 画质后缀；不进黑边、避开左侧挖孔、不遮挡中心画面（133 初版随控制栏淡出，134 起改为常显）。
 
 - **标记数据**：Room 数据库升到 v5，新增 `opera_title_mark` 表（`displayName` 主键 + `markedAt`），配套 `MIGRATION_4_5`，不会清空历史播放记录。以 MediaStore 显示名作为标记键，使 `content://` 播放与列表扫描得到一致匹配。
 - **标记入口**：
@@ -112,6 +113,7 @@
   - 播放器设置新增「显示戏曲名（画面左侧竖排）」总开关，以及「管理戏曲名标记」页面，支持全选、清空、逐项勾选；默认关闭，只有开关开启且当前视频已标记时才显示。
 - **定位计算**：用 `video-out-params/dw`、`dh`（兜底 `video-params/aspect`）算出 fit 后的真实视频内容左缘，`x = max(videoLeft, cutoutLeft) + 12dp`，既在画面内又水平内缩避开左侧挖孔；字号随标题长度自适应，超长剧名不溢出屏幕。
 - **解析规则**：`OperaTitleUtils.parse()` 去扩展名、反复剥离 `第N集`、`上/下集`、`全本`、`01`、`EP02`、`1080P` 等尾缀，下划线 / 连字符归一为空格，保留「剧种 空格 剧名」。
+- **134 细调**：竖排字号从约 15.6sp 降到约 10.3sp，底板 padding / 圆角同步收紧；解析先剔除 `《》「」【】·()` 等所有非文字符号只保留文字、数字与空格，再剥离集数尾缀（因此 `《豫剧 卷席筒》第3集.mp4` → `豫剧 卷席筒`）；戏曲名改为**常显**，不随控制栏 / Sheet / Panel 隐藏；多选底栏 T 图标按所选视频标记状态变色（全部已标记亮金色、部分已标记半透明金色、未标记保持次要色）。
 
 ## 分支整理记录
 

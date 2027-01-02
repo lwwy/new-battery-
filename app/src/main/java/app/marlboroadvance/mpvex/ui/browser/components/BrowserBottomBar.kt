@@ -20,7 +20,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+
+/** Mark state of the currently selected videos, used to tint the opera-title action. */
+enum class OperaTitleMarkState {
+  NONE,
+  PARTIAL,
+  ALL,
+}
 
 @Composable
 fun BrowserBottomBar(
@@ -38,6 +46,7 @@ fun BrowserBottomBar(
   showDelete: Boolean = true,
   showAddToPlaylist: Boolean = true,
   showMarkOperaTitle: Boolean = false,
+  operaTitleMarkState: OperaTitleMarkState = OperaTitleMarkState.NONE,
 ) {
   AnimatedVisibility(
     visible = isSelectionMode,
@@ -98,11 +107,17 @@ fun BrowserBottomBar(
         }
 
         if (showMarkOperaTitle) {
+          val markTint =
+            when (operaTitleMarkState) {
+              OperaTitleMarkState.ALL -> Color(0xFFF0B429)
+              OperaTitleMarkState.PARTIAL -> Color(0xFFF0B429).copy(alpha = 0.6f)
+              OperaTitleMarkState.NONE -> MaterialTheme.colorScheme.secondary
+            }
           IconButton(onClick = onMarkOperaTitleClick) {
             Icon(
               imageVector = Icons.Filled.Title,
               contentDescription = "标记戏曲名",
-              tint = MaterialTheme.colorScheme.secondary,
+              tint = markTint,
             )
           }
         }

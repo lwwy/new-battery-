@@ -195,9 +195,11 @@ LaunchedEffect(sortKey, sortScrollAnchor) {
 - `MPVView.observedProps` 新增 `path`、`video-out-params/dw`、`video-out-params/dh`（`MPV_FORMAT_INT64`），`PlayerControls` 收集后按 fit 规则算出内容宽 `contentW` 与左缘 `videoLeft`；取不到 dw/dh 时兜底 `video-params/aspect`。
 - 水平位置 `min(max(videoLeft, cutoutLeft) + 12dp, containerW * 0.42f)`：左边取画面左缘与挖孔安全区左侧的较大值，既不会落进左侧黑边，也会在横屏挖孔机上水平内缩避让；`cutoutLeft` 来自 `ViewCompat.getRootWindowInsets(localView)?.getInsets(displayCutout)?.left`，旋转后在下一帧重读一次。
 - 逐字 `Column` 竖排（不旋转 90°），词间留空隙；半透明黑底 + 浅金字 + 细金边；字号与行高按可用高度和字符数自适应，长剧名不溢出。
-- **不添加任何 clickable / pointerInput**，触摸直接穿透到 `GestureHandler`；控制栏显示、Sheet / Panel 打开时通过 `AnimatedVisibility` 淡出。
+- **不添加任何 clickable / pointerInput**，触摸直接穿透到 `GestureHandler`；134 起戏曲名**常显**，不随控制栏 / Sheet / Panel 隐藏，仅由开关与标记状态驱动 `AnimatedVisibility`。字号上限约 10.3sp（12.5dp 步进 × 0.82），底板 padding 4×6dp、圆角 6dp。
 
-**解析规则**（`OperaTitleUtils.parse()`）：去扩展名 → 最多 5 轮剥离尾部 `第N集/部/场/回/折/段/期`、`上集/下集`、`全本/全集/完整版`、`高清/超清/蓝光/1080P/720P/480P/4K`、`EP02`、`01` 等 → `_`/`-` 归一为空格、合并连续空白。例如 `豫剧 卷席筒 第3集 1080P.mp4` → `豫剧 卷席筒`。
+**解析规则**（`OperaTitleUtils.parse()`）：去扩展名 → `_`/`-` 归一为空格 → 删除所有非文字/数字/空白字符（`[^\p{L}\p{N}\s]+`，含 `《》「」【】·()` 等符号）→ 最多 5 轮剥离尾部 `第N集/部/场/回/折/段/期`、`上集/下集`、`全本/全集/完整版`、`高清/超清/蓝光/1080P/720P/480P/4K`、`EP02`、`01` 等 → 合并连续空白。例如 `《豫剧 卷席筒》第3集.mp4` → `豫剧 卷席筒`。
+
+**底栏 T 图标状态色**（`OperaTitleMarkState`）：`ALL` 亮金色 `#F0B429`、`PARTIAL` 同色 60% 透明度、`NONE` 保持 `colorScheme.secondary`，在视频列表多选时即时反映所选视频的标记状态。
 
 > 维护约束：
 > - 不要改用 `mpv path` 作为标记键，也不要在升级 Room 时移除 `MIGRATION_4_5`，否则会触发 `fallbackToDestructiveMigration()` 清空历史播放记录。
@@ -227,5 +229,5 @@ LaunchedEffect(sortKey, sortScrollAnchor) {
 | 排序弹窗 | 打开视频排序 / 首页排序 / 树状视图排序 | 弹窗紧凑、选项全部可见、窄屏不挤压、右上角 ✕ 可关闭，文案全中文 |
 | 首页视图模式 | 打开首页排序弹窗 | 不出现「视图模式」行，默认文件夹视图，弹窗更矮 |
 | 树状视图回退 | 若此前已切到树状视图，打开其排序弹窗选「文件夹视图」 | 能正常回到首页文件夹视图，不卡住 |
-| 戏曲名标记与显示 | 视频列表多选 → 底栏「T」标记；播放器设置打开「显示戏曲名」后播放该视频 | 竖排显示「豫剧 卷席筒」样式（无集数后缀），位于画面左侧内、避开挖孔与手势；未标记或开关关闭时不显示 |
+| 戏曲名标记与显示 | 视频列表多选 → 底栏「T」标记；播放器设置打开「显示戏曲名」后播放该视频 | 竖排显示「豫剧 卷席筒」样式（无符号、无集数后缀、字号较小），位于画面左侧内、避开挖孔与手势；控制栏弹出时仍常显；未标记或开关关闭时不显示，底栏 T 图标按标记状态变色 |
 | 数据库升级 | 从 132（DB v4）覆盖安装 133 | 历史播放记录 / 收藏 / 播放列表保留，仅新增 `opera_title_mark` 表 |

@@ -185,7 +185,6 @@ fun PlayerControls(
   val chapters by viewModel.chapters.collectAsState(persistentListOf())
   val playlistMode by playerPreferences.playlistMode.collectAsState()
   val sheetShown by viewModel.sheetShown.collectAsState()
-  val panelShown by viewModel.panelShown.collectAsState()
 
   val onOpenSheet: (Sheets) -> Unit = {
     viewModel.sheetShown.update { _ -> it }
@@ -1065,11 +1064,7 @@ fun PlayerControls(
         )
 
         AnimatedVisibility(
-          visible =
-            shouldShowOperaTitle &&
-              !controlsShown &&
-              sheetShown == Sheets.None &&
-              panelShown == Panels.None,
+          visible = shouldShowOperaTitle,
           enter = fadeIn(tween(200)),
           exit = fadeOut(tween(200)),
           modifier =

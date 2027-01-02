@@ -7,8 +7,11 @@ package app.marlboroadvance.mpvex.utils.media
  * - Keep the genre prefix and the space between genre and title, e.g. "豫剧 卷席筒".
  * - Strip the file extension and episode/volume/quality suffixes (e.g. "第3集", "01", "全本").
  * - Normalize underscores and repeated whitespace to a single space.
+ * - Remove all punctuation/symbols (e.g. 《》「」() ·), keeping only letters,
+ *   digits and spaces.
  */
 object OperaTitleUtils {
+  private val nonTextSymbols = Regex("""[^\p{L}\p{N}\s]+""")
   private val videoExtension = Regex("""\.[A-Za-z0-9]{1,5}$""")
 
   private val trailingEpisodePattern =
@@ -19,13 +22,15 @@ object OperaTitleUtils {
   fun parse(displayName: String): String {
     var name = displayName.trim().substringAfterLast('/')
     name = name.replace(videoExtension, "")
+    name = name.replace('_', ' ').replace('-', ' ').replace(nonTextSymbols, "")
     repeat(5) {
       val stripped = name.replace(trailingEpisodePattern, "")
       if (stripped == name) return@repeat
       name = stripped
     }
-    name = name.replace('_', ' ').replace('-', ' ').replace(Regex("""\s+"""), " ")
-    name = name.trim(' ', '-', '.', '_')
-    return name.ifBlank { displayName.substringBeforeLast('.').ifBlank { displayName } }
+    name = name.replace(Regex("""\s+"""), " ").trim()
+    return name.ifBlank {
+      displayName.substringBeforeLast('.').replace(nonTextSymbols, " ").trim().ifBlank { displayName }
+    }
   }
 }

@@ -69,6 +69,7 @@ import app.marlboroadvance.mpvex.presentation.Screen
 import app.marlboroadvance.mpvex.presentation.components.pullrefresh.PullRefreshBox
 import app.marlboroadvance.mpvex.ui.browser.cards.VideoCard
 import app.marlboroadvance.mpvex.ui.browser.components.BrowserBottomBar
+import app.marlboroadvance.mpvex.ui.browser.components.OperaTitleMarkState
 import app.marlboroadvance.mpvex.ui.browser.components.BrowserTopBar
 import app.marlboroadvance.mpvex.ui.browser.dialogs.AddToPlaylistDialog
 import app.marlboroadvance.mpvex.ui.browser.dialogs.DeleteConfirmationDialog
@@ -178,6 +179,15 @@ data class VideoListScreen(
 
     val displayFolderName = videos.firstOrNull()?.bucketDisplayName ?: folderName
 
+    val selectedOperaNames = selectionManager.getSelectedItems().map { it.displayName }
+    val markedSelectedCount = selectedOperaNames.count { it in markedOperaNames }
+    val operaTitleMarkState =
+      when {
+        selectedOperaNames.isNotEmpty() && markedSelectedCount == selectedOperaNames.size -> OperaTitleMarkState.ALL
+        markedSelectedCount > 0 -> OperaTitleMarkState.PARTIAL
+        else -> OperaTitleMarkState.NONE
+      }
+
     // Predictive back: Only intercept when in selection mode
     BackHandler(enabled = selectionManager.isInSelectionMode) {
       selectionManager.clear()
@@ -250,6 +260,7 @@ data class VideoListScreen(
           onMarkOperaTitleClick = { operaTitleMarkDialogOpen.value = true },
           showRename = selectionManager.isSingleSelection,
           showMarkOperaTitle = true,
+          operaTitleMarkState = operaTitleMarkState,
         )
       },
     ) { padding ->
@@ -318,7 +329,7 @@ data class VideoListScreen(
       // Opera title mark dialog (batch mark / unmark)
       if (operaTitleMarkDialogOpen.value) {
         val selectedNames = selectionManager.getSelectedItems().map { it.displayName }
-        val allMarked = selectedNames.isNotEmpty() && selectedNames.all { it in markedOperaNames }
+        val allMarked = operaTitleMarkState == OperaTitleMarkState.ALL
         AlertDialog(
           onDismissRequest = { operaTitleMarkDialogOpen.value = false },
           title = { Text("戏曲名标记") },
